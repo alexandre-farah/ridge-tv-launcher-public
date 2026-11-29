@@ -1,6 +1,6 @@
 # Couch launcher
 
-A minimal home screen (launcher) for Google TV / Android TV that any household can set up: 1 to 5 profiles, their own dock, location and wallpaper, all set in an in-app Settings screen. It was first built for Alex and Sam; their setup is the example in the docs and the mockup, never hardcoded in the app.
+A minimal home screen (launcher) for Google TV / Android TV that any household can set up: 1 to 5 profiles, their own dock, location and wallpaper, all set in an in-app Settings screen. Out of the box there is one profile called Home; users rename it and add their own.
 
 Read these before writing code:
 - `docs/SPEC.md`: what the launcher does and how it behaves with a TV remote.

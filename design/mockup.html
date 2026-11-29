@@ -196,7 +196,7 @@ WALLS.mountains.sun = [1520,300]; WALLS.dunes.sun = [400,310]; WALLS.skyline.sun
 
 // ---------- Settings (in the app: DataStore) ----------
 const DEFAULTS = {
-  profiles:[{ id:'alex', name:'Alex' }, { id:'sam', name:'Sam' }], active:'alex',
+  profiles:[{ id:'home', name:'Home' }], active:'home',
   dock:['stremio','disney','prime','youtube','ytmusic','iplayer'],
   loc:{ name:'Lisbon, Portugal', lat:38.7223, lon:-9.1393 }, units:'c', weather:true,
   wx:{ t:8, text:'Light rain', hi:10, lo:5, code:61, day:1 }, wall:'mountains', h24:true, access:true, fx:true
@@ -210,7 +210,7 @@ let C = load();
 // ---------- Sample history (in the app: Room, recorded from media sessions) ----------
 const t = (a,b) => `linear-gradient(160deg, ${a} 0%, ${b} 100%)`;
 const H = {
-  alex: [
+  home: [
     ['iplayer','The Traitors','S4 E7 · 24 min left · ends 09:27',62,t('#3B3B3D','#161617')],
     ['stremio','Dune: Part Two','1 h 12 min left',55,t('#5A534A','#1A1816')],
     ['prime','Fallout','S2 E3 · 18 min left',66,t('#46484A','#141516')],
@@ -224,7 +224,8 @@ const H = {
     ['ytmusic','Late night mix','42 songs · paused',35,t('#3C3A44','#121116')],
     ['ytmusic','Liked songs','318 songs',0,t('#44393E','#141012')]
   ],
-  sam: [
+  // Sample history shown for the first profile you add, so switching has something to show.
+  sample2: [
     ['disney','Only Murders in the Building','S5 E6 · 12 min left',70,t('#4A463C','#161512')],
     ['iplayer','Strictly Come Dancing','1 h 2 min left',40,t('#46393F','#151012')],
     ['youtube','Lisbon walk in 4K','41 min left',15,t('#3A4250','#111318')],
@@ -401,7 +402,7 @@ function act(a, arg) {
   if (a !== 'remove') S.confirm = null;
   switch (a) {
     case 'rename': { const v = askName(profile(arg).name); if (v) profile(arg).name = v; break; }
-    case 'add': { const v = askName(''); if (v) { const id = 'p' + Date.now(); C.profiles.push({ id, name:v }); H[id] = []; } break; }
+    case 'add': { const v = askName(''); if (v) { const id = 'p' + Date.now(); C.profiles.push({ id, name:v }); H[id] = H.sample2 || []; delete H.sample2; } break; }
     case 'remove':
       if (S.confirm !== arg) { S.confirm = arg; break; }
       C.profiles = C.profiles.filter(p => p.id !== arg); delete H[arg];

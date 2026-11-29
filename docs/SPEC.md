@@ -1,6 +1,6 @@
 # Couch launcher: spec
 
-A minimal home screen for Google TV / Android TV that any household can set up. It was first built for Alex and Sam, so their setup (two profiles, Lisbon, the six-app dock, the mountain wallpaper) is the example used throughout and the default in the mockup. In the app, nothing about them is hardcoded.
+A minimal home screen for Google TV / Android TV that any household can set up. Out of the box there is one profile called Home; users rename it and add more in Settings. The location, dock and wallpaper in the mockup are only sample values.
 
 ## Screens and navigation
 
@@ -55,7 +55,7 @@ Sections:
 6. **Keep watching.** Media access status (GRANTED, or NOT GRANTED with a red dot) and a CHECK AGAIN button. When not granted, show the steps to grant it (see Open questions).
 
 ### First run
-On first launch, walk through four steps, each skippable and each the same screen as its settings section, with NEXT and SKIP: name your profiles, set your location, pick your dock apps, grant Keep watching access. Defaults if skipped: one profile called "Home", weather off, a dock of the first few installed video apps, the Mountains wallpaper, 24 hour clock. (Not in the mockup yet.)
+On first launch, walk through four steps, each skippable and each the same screen as its settings section, with NEXT and SKIP: name your profiles, set your location, pick your dock apps, grant Keep watching access. Defaults if skipped: the single "Home" profile, weather off, a dock of the first few installed video apps, the Mountains wallpaper, 24 hour clock. (Not in the mockup yet.)
 
 ## Wallpapers
 - **Scenes** are built from layers: a sky gradient, a back layer (with the red sun), the clock, then front layers that cover the bottom of the digits. They're vector, so they scale to any resolution. Exact shapes and colours are in `design/mockup.html`.

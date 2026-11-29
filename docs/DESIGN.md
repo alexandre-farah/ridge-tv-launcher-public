@@ -19,6 +19,37 @@ Fonts (Google Fonts): Doto 900 for the clock, Space Mono for labels (uppercase, 
 - Margins: 96 px left and right, 64 px top.
 - Clock: 440 px Doto, centred, top 110 px, letter-spacing -6 px.
 - Wallpaper layers (SVG, viewBox 0 0 1920 1080): sky gradient #1E2023 → #3A3B3D → #77736C → #2A2B2D; red sun r 46 at (1520, 300); back ridge #4A4B4D; clock; mid ridge #232427 (peaks around y 440 to 470, covering the bottom of the digits); front ridge #0A0A0A. Exact paths are in `design/mockup.html`.
-- Dock: top 836 px, six 112 px circles, 40 px apart, monogram placeholder in the mockup (use real app icons).
+- Dock: top 836 px, 1 to 7 circles of 112 px, 40 px apart, centred, monogram placeholder in the mockup (use real app icons).
 - Shelf: 480 px tall, 40 px top padding, header row then four cards 414 × 233 px, 24 px gap, 20 px radius.
 - Profile pills: 56 px tall, 40 px initial circle.
+
+## Focus and selection
+- **Red ring = where focus is.** 4 px accent ring (6 px on dock apps), on everything focusable: dock apps, profile pills, the gear, settings sections and controls, wallpaper thumbnails.
+- **Off-white fill = what's chosen.** The active profile, the °C/°F or on/off option in use, apps already in the dock. Focus and choice can sit on the same control.
+- Keep watching cards are the exception: they use a 4 px off-white ring, as before.
+
+## Home additions
+- Gear button: 70 px circle (the same height as the profile group), rgba(10,10,10,0.55) with a 1 px rgba(255,255,255,0.18) border, 30 px stroke icon, 16 px to the right of the profile group. When focused: off-white fill, ink icon, red ring.
+- Shelf empty state: a dashed 1 px rgba(255,255,255,0.2) box, 233 px tall, 20 px radius, muted Space Mono 18 px centred.
+
+## Settings layout at 1920 × 1080
+- Full screen, ink background with the dot grid.
+- Left column: x 96, top 64, 400 px wide. Kicker "● SETTINGS" (red dot, Space Mono 22 px), then section buttons 72 px tall, fully round, Space Mono 22 px, grey text. The open section gets rgba(255,255,255,0.08) and off-white text; a focused one gets an off-white fill, ink text and the red ring.
+- Divider: 1 px rgba(255,255,255,0.1) at x 552.
+- Right side: from x 616 to 96 px from the right edge. Title Inter 600 52 px, description Space Mono 17 px muted, then rows.
+- Row: at least 96 px tall, 28 px radius, glass fill, 1 px rgba(255,255,255,0.12) border, 14 px apart. Label Inter 500 28 px on the left, value in Space Mono 20 px grey, controls on the right.
+- Control: 56 px pill, 1 px rgba(255,255,255,0.22) border, Space Mono 18 px. Chosen: off-white fill. Destructive confirm: accent fill with ink text.
+- Dock section: current dock as 88 px circles, 28 px apart; the one being moved lifts 14 px, scales to 1.1 and turns accent red. App grid: 5 columns, 156 px tiles, 24 px radius, 60 px icon circle.
+- Wallpaper thumbnails: 216 × 122 px, 16 px radius, 20 px apart; the one in use has a 2 px off-white outline.
+- Footer: key hints in Space Mono 16 px at the bottom of the right side ("OK SELECT", "BACK SECTIONS").
+
+## Wallpaper scenes
+All on a 1920 × 1080 viewBox, with the red sun (r 46) in the back layer and the last front layer #0A0A0A. Front layers should reach roughly y 440 to 500 across the middle, so they cover the bottom of the digits.
+| Scene | Sky gradient | Back | Middle |
+|---|---|---|---|
+| Mountains | #1E2023 → #3A3B3D → #77736C → #2A2B2D | ridge #4A4B4D | ridge #232427 |
+| Dunes | #221F1C → #4A423A → #857767 → #2A2521 | dune #5E554B | dune #2E2925 |
+| Skyline | #1C1E24 → #34363E → #6E6A66 → #26272B | far towers #45464B | near towers #222327 |
+| Sea | #1E2124 → #3B3E41 → #7C7A74 → #2A2C2F | headland #4A4B4D | sea #26292C, horizon at y 455, red sun reflections |
+
+Your photo: cover crop, clock in front, scrim rgba(0,0,0,0.6) at the top fading to 0.15, and 0.75 at the bottom.

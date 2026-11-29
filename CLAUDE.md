@@ -1,6 +1,6 @@
 # Couch launcher
 
-A minimal home screen (launcher) for Google TV / Android TV, for one household with two profiles: Alex and Sam.
+A minimal home screen (launcher) for Google TV / Android TV that any household can set up: 1 to 5 profiles, their own dock, location and wallpaper, all set in an in-app Settings screen. It was first built for Alex and Sam; their setup is the example in the docs and the mockup, never hardcoded in the app.
 
 Read these before writing code:
 - `docs/SPEC.md`: what the launcher does and how it behaves with a TV remote.
@@ -11,7 +11,7 @@ Read these before writing code:
 - Kotlin, Jetpack Compose for TV (`androidx.tv:tv-material`), minSdk 30 (Android 11), target latest.
 - One `HomeActivity` registered for `android.intent.action.MAIN` with categories `HOME`, `DEFAULT` and `LEANBACK_LAUNCHER`.
 - Local storage: Room (watch history per profile), DataStore (settings, active profile).
-- Weather: Open-Meteo (no API key), fixed location Lisbon, Portugal (38.7223, -9.1393), refresh every 30 min.
+- Weather: Open-Meteo forecast and geocoding (no API key) for the location chosen in Settings, refresh every 30 min.
 
 ## The hard part: Keep watching across apps
 A sideloaded launcher cannot read other apps' Watch Next rows: only apps in the privileged system partition can read the whole TV Provider database. Do not build on `TvContract.WatchNextPrograms` for other apps' data.
@@ -26,5 +26,6 @@ Verify each app actually publishes usable metadata on the user's TV before promi
 ## Working rules
 - Remote first: everything must work with D-pad, OK and Back. Every focusable thing needs a visible focus state.
 - No emoji, no brand logos drawn by hand: use each app's real icon from `PackageManager` inside the round mask.
-- Keep the home screen empty apart from wallpaper, clock, weather, profile switch and dock.
+- Keep the home screen empty apart from wallpaper, clock, weather, profile switch, the settings gear and dock.
+- Nothing household-specific in code: names, location, dock apps and wallpaper come from settings.
 - Small, reviewable commits.

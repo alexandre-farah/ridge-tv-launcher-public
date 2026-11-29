@@ -6,14 +6,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap">
 <style>
-  :root { --ink:#0A0A0A; --paper:#F2F2F0; --grey:#B9B7B1; --muted:#8A8A87; --accent:#FF3B1F; }
+  :root { --ink:#0A0A0A; --paper:#F2F2F0; --grey:#B9B7B1; --muted:#8A8A87; --accent:#FF3B1F; --glass:rgba(20,20,21,.72); --line:rgba(255,255,255,.22); }
+  [hidden] { display:none !important; }
   html,body { margin:0; height:100%; background:#000; }
   body { display:flex; align-items:center; justify-content:center; overflow:hidden; font-family:Inter,system-ui,sans-serif; color:var(--paper); }
+  button { font-family:inherit; }
   #stage { width:1920px; height:1080px; position:relative; overflow:hidden; background:var(--ink); transform-origin:center; flex-shrink:0; }
   #inner { position:absolute; left:0; top:0; width:1920px; height:1560px; transition:transform 420ms cubic-bezier(.2,.7,.2,1); }
   #inner.shelf { transform:translateY(-480px); }
-  .home { position:absolute; inset:0 0 auto 0; height:1080px; overflow:hidden; background:linear-gradient(180deg,#1E2023 0%,#3A3B3D 38%,#77736C 62%,#2A2B2D 100%); }
-  .layer { position:absolute; inset:0; }
+  .home { position:absolute; inset:0 0 auto 0; height:1080px; overflow:hidden; }
+  .layer { position:absolute; inset:0; width:100%; height:100%; }
+  .scrim { position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,.15) 35%,rgba(0,0,0,.15) 60%,rgba(0,0,0,.75) 100%); }
   .clock { position:absolute; left:0; right:0; top:110px; text-align:center; font-family:Doto,'Space Mono',monospace; font-weight:900; font-size:440px; line-height:1; letter-spacing:-6px; }
   .dots { position:absolute; inset:0; background-image:radial-gradient(rgba(255,255,255,.07) 1.2px,transparent 1.4px); background-size:22px 22px; pointer-events:none; }
   .mono { font-family:'Space Mono',monospace; text-transform:uppercase; letter-spacing:2px; }
@@ -21,16 +24,20 @@
   .meta { display:flex; flex-direction:column; gap:10px; font-size:22px; }
   .meta .wx { font-size:20px; color:var(--grey); }
   .loc { display:flex; align-items:center; gap:18px; }
-  .loc i { width:10px; height:10px; border-radius:5px; background:var(--accent); }
+  .loc i, .kicker i { width:10px; height:10px; border-radius:5px; background:var(--accent); }
+  .topright { display:flex; gap:16px; align-items:center; }
   .profiles { display:flex; gap:6px; padding:6px; border-radius:40px; background:rgba(10,10,10,.55); border:1px solid rgba(255,255,255,.18); }
   .profiles button { height:56px; padding:0 24px 0 8px; display:flex; align-items:center; gap:12px; border-radius:28px; border:0; background:transparent; color:var(--grey); font:20px 'Space Mono',monospace; letter-spacing:2px; text-transform:uppercase; cursor:pointer; }
   .profiles button span { width:40px; height:40px; border-radius:20px; display:flex; align-items:center; justify-content:center; font-weight:700; background:rgba(255,255,255,.12); color:var(--paper); }
   .profiles button.on { background:var(--paper); color:var(--ink); }
   .profiles button.on span { background:var(--ink); color:var(--paper); }
+  .profiles button.f { box-shadow:0 0 0 4px var(--accent); }
+  .gear { width:70px; height:70px; padding:0; border-radius:35px; background:rgba(10,10,10,.55); border:1px solid rgba(255,255,255,.18); color:var(--paper); display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .gear.f { background:var(--paper); color:var(--ink); border-color:transparent; box-shadow:0 0 0 4px var(--accent); }
   nav { position:absolute; left:0; right:0; top:836px; display:flex; flex-direction:column; align-items:center; gap:18px; }
   .dock { display:flex; gap:40px; }
   .app { width:128px; display:flex; flex-direction:column; align-items:center; gap:14px; }
-  .app button { width:112px; height:112px; border-radius:56px; background:rgba(20,20,21,.72); color:var(--paper); border:1px solid rgba(255,255,255,.22); font:700 30px 'Space Mono',monospace; cursor:pointer; transition:transform 160ms ease; }
+  .app button { width:112px; height:112px; border-radius:56px; background:var(--glass); color:var(--paper); border:1px solid var(--line); font:700 30px 'Space Mono',monospace; cursor:pointer; transition:transform 160ms ease; }
   .app.on button { background:var(--paper); color:var(--ink); border:0; transform:scale(1.14); box-shadow:0 0 0 6px rgba(255,59,31,.9); }
   .app label { font:15px 'Space Mono',monospace; letter-spacing:1.5px; text-transform:uppercase; white-space:nowrap; color:transparent; }
   .app.on label { color:var(--paper); }
@@ -50,24 +57,82 @@
   .card.focus .art { box-shadow:0 0 0 4px var(--paper); }
   .title { font-size:26px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .sub { font-size:16px; letter-spacing:1px; color:var(--muted); }
+  .empty { flex:1; height:233px; border-radius:20px; border:1px dashed rgba(255,255,255,.2); display:flex; align-items:center; justify-content:center; font-size:18px; color:var(--muted); }
+
+  /* Settings */
+  .settings { position:absolute; inset:0; background:var(--ink); display:none; z-index:5; }
+  .settings.open { display:block; }
+  .s-nav { position:absolute; left:96px; top:64px; width:400px; display:flex; flex-direction:column; gap:8px; }
+  .kicker { display:flex; align-items:center; gap:18px; font-size:22px; margin-bottom:36px; height:52px; }
+  .s-nav button { height:72px; border-radius:36px; border:0; background:transparent; color:var(--grey); font:22px 'Space Mono',monospace; letter-spacing:2px; text-transform:uppercase; text-align:left; padding:0 28px; cursor:pointer; }
+  .s-nav button.cur { background:rgba(255,255,255,.08); color:var(--paper); }
+  .s-nav button.f { background:var(--paper); color:var(--ink); box-shadow:0 0 0 4px var(--accent); }
+  .s-rule { position:absolute; left:552px; top:64px; bottom:64px; width:1px; background:rgba(255,255,255,.1); }
+  .s-detail { position:absolute; left:616px; right:96px; top:64px; bottom:128px; overflow:hidden; padding:6px; }
+  .s-detail h1 { margin:0 0 12px; font:600 52px/52px Inter,sans-serif; }
+  .desc { margin:0 0 40px; font-size:17px; letter-spacing:1.5px; color:var(--muted); max-width:1000px; line-height:1.6; }
+  .row { min-height:96px; box-sizing:border-box; display:flex; align-items:center; gap:16px; padding:0 20px 0 32px; border-radius:28px; background:var(--glass); border:1px solid rgba(255,255,255,.12); margin-bottom:14px; }
+  .row .lbl { font:500 28px Inter,sans-serif; flex:1; }
+  .row .val { font:20px 'Space Mono',monospace; letter-spacing:2px; text-transform:uppercase; color:var(--grey); margin-right:16px; }
+  .row.add { background:transparent; border-style:dashed; padding-left:20px; }
+  .ini { width:56px; height:56px; border-radius:28px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.12); font:700 22px 'Space Mono',monospace; }
+  .ctl { height:56px; padding:0 26px; border-radius:28px; border:1px solid var(--line); background:transparent; color:var(--paper); font:18px 'Space Mono',monospace; letter-spacing:2px; text-transform:uppercase; cursor:pointer; white-space:nowrap; }
+  .ctl.on { background:var(--paper); color:var(--ink); border-color:transparent; }
+  .ctl.warn { background:var(--accent); color:var(--ink); border-color:transparent; }
+  .ctl.res { display:block; width:100%; height:68px; text-align:left; padding:0 32px; margin-bottom:10px; border-radius:24px; }
+  .settings .f { box-shadow:0 0 0 4px var(--accent); }
+  .status { display:flex; align-items:center; gap:14px; }
+  .status i { width:12px; height:12px; border-radius:6px; background:var(--accent); }
+  .status.ok i { background:var(--paper); }
+  .note { margin:24px 0 0; font-size:15px; letter-spacing:1.5px; color:var(--muted); line-height:1.6; }
+  .sublabel { font-size:16px; color:var(--muted); margin:0 0 18px; }
+  .dockrow { display:flex; gap:28px; padding:8px 8px 36px; min-height:88px; align-items:center; }
+  .dk { width:88px; height:88px; border-radius:44px; background:var(--glass); border:1px solid var(--line); color:var(--paper); font:700 24px 'Space Mono',monospace; cursor:pointer; transition:transform 160ms ease; padding:0; }
+  .dk.f { background:var(--paper); color:var(--ink); border-color:transparent; }
+  .dk.lift { transform:translateY(-14px) scale(1.1); background:var(--accent); color:var(--ink); }
+  .grid { display:grid; grid-template-columns:repeat(5,1fr); gap:16px; }
+  .tile { height:156px; border-radius:24px; background:var(--glass); border:1px solid rgba(255,255,255,.12); color:var(--paper); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; cursor:pointer; }
+  .tile .c { width:60px; height:60px; border-radius:30px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); font:700 18px 'Space Mono',monospace; }
+  .tile.in .c { background:var(--paper); color:var(--ink); border-color:transparent; }
+  .tile .nm { font:500 20px Inter,sans-serif; }
+  .tile .st { font:13px 'Space Mono',monospace; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+  .tile.in .st { color:var(--paper); }
+  .walls { display:flex; gap:20px; padding:6px; }
+  .wall { width:216px; padding:0; border:0; background:none; color:var(--grey); display:flex; flex-direction:column; gap:14px; font:15px 'Space Mono',monospace; letter-spacing:1.5px; text-transform:uppercase; text-align:left; cursor:pointer; }
+  .wall .th { height:122px; border-radius:16px; overflow:hidden; position:relative; outline:2px solid transparent; outline-offset:-2px; }
+  .wall.on { color:var(--paper); }
+  .wall.on .th { outline-color:var(--paper); }
+  .settings .wall.f { box-shadow:none; }
+  .wall.f .th { box-shadow:0 0 0 4px var(--accent); }
+  .steps { margin:28px 0 0; padding-left:28px; font-size:16px; letter-spacing:1.5px; color:var(--grey); line-height:1.7; max-width:1100px; }
+  .steps li { margin-bottom:14px; }
+  .steps code { display:block; margin-top:8px; font:16px 'Space Mono',monospace; text-transform:none; letter-spacing:0; color:var(--paper); background:rgba(255,255,255,.06); padding:10px 16px; border-radius:12px; }
+  .s-foot { position:absolute; left:616px; right:96px; bottom:56px; display:flex; gap:48px; font-size:16px; color:var(--muted); }
+  .s-foot b { color:var(--paper); font-weight:400; margin-right:10px; }
   .help { position:fixed; left:16px; bottom:12px; font:13px 'Space Mono',monospace; color:#666; }
 </style>
 </head>
 <body>
 <div id="stage">
   <div id="inner">
-    <section class="home" aria-label="Home">
-      <svg class="layer" viewBox="0 0 1920 1080" aria-hidden="true"><circle cx="1520" cy="300" r="46" fill="#FF3B1F"/><path d="M0 560 L180 470 L330 520 L520 380 L690 470 L860 330 L1040 450 L1230 360 L1420 470 L1600 400 L1780 480 L1920 430 L1920 1080 L0 1080 Z" fill="#4A4B4D"/></svg>
+    <section class="home" id="home" aria-label="Home">
+      <svg class="layer" id="back" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="scrim" id="scrim" hidden></div>
       <div class="clock" id="clock">09:03</div>
-      <svg class="layer" viewBox="0 0 1920 1080" aria-hidden="true"><path d="M0 720 L240 610 L420 660 L640 470 L760 540 L900 440 L1010 505 L1180 460 L1320 560 L1500 520 L1700 640 L1920 590 L1920 1080 L0 1080 Z" fill="#232427"/><path d="M0 860 L300 780 L560 840 L900 760 L1240 830 L1560 770 L1920 840 L1920 1080 L0 1080 Z" fill="#0A0A0A"/></svg>
+      <svg class="layer" id="front" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="dots"></div>
       <header>
         <div class="meta mono">
           <div id="date">Thu 26 Nov</div>
-          <div class="loc"><i></i>Lisbon, Portugal</div>
-          <div class="wx">8° Light rain · H 10° L 5°</div>
+          <div class="loc" id="locrow"><i></i><span id="locname"></span></div>
+          <div class="wx" id="wx"></div>
         </div>
-        <div class="profiles" id="profiles" role="group" aria-label="Who is watching"></div>
+        <div class="topright">
+          <div class="profiles" id="profiles" role="group" aria-label="Who is watching"></div>
+          <button class="gear" id="gear" aria-label="Settings">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
       </header>
       <nav aria-label="Apps">
         <div class="dock" id="dock"></div>
@@ -79,17 +144,63 @@
       <div class="cards" id="cards"></div>
     </section>
   </div>
+  <section class="settings" id="settings" aria-label="Settings">
+    <div class="dots"></div>
+    <div class="s-nav"><div class="kicker mono"><i></i>Settings</div><div id="snav" style="display:contents"></div></div>
+    <div class="s-rule"></div>
+    <div class="s-detail" id="sdetail"></div>
+    <div class="s-foot mono" id="sfoot"></div>
+  </section>
 </div>
-<div class="help">Arrows = D-pad · Enter = OK · Esc = Back · P = switch profile</div>
+<input type="file" id="file" accept="image/*" hidden>
+<div class="help">Arrows = D-pad · Enter = OK · Esc = Back · P = switch profile · R = reset mockup</div>
 <script>
-const APPS = [
+// ---------- Apps (in the app: PackageManager, with real icons) ----------
+const INSTALLED = [
   { id:'stremio', label:'Stremio', mono:'St' }, { id:'disney', label:'Disney+', mono:'D+' },
   { id:'prime', label:'Prime Video', mono:'Pv' }, { id:'youtube', label:'YouTube', mono:'Yt' },
-  { id:'ytmusic', label:'YT Music', mono:'Ym' }, { id:'iplayer', label:'iPlayer', mono:'iP' }
+  { id:'ytmusic', label:'YT Music', mono:'Ym', music:true }, { id:'iplayer', label:'iPlayer', mono:'iP' },
+  { id:'netflix', label:'Netflix', mono:'Nf' }, { id:'plex', label:'Plex', mono:'Px' },
+  { id:'spotify', label:'Spotify', mono:'Sp', music:true }, { id:'itvx', label:'ITVX', mono:'IT' }
 ];
-const NAME = Object.fromEntries(APPS.map(a => [a.id, a.label]));
+const APP = Object.fromEntries(INSTALLED.map(a => [a.id, a]));
+
+// ---------- Wallpapers ----------
+const sky = (a,b,c,d) => `linear-gradient(180deg,${a} 0%,${b} 38%,${c} 62%,${d} 100%)`;
+const P = (d,f) => `<path d="${d}" fill="${f}"/>`;
+const SUN = (x,y) => `<circle cx="${x}" cy="${y}" r="46" fill="#FF3B1F"/>`;
+const steps = segs => { let x = 0, d = 'M0 1080'; for (const [w,y] of segs) { d += ` L${x} ${y} L${x+w} ${y}`; x += w; } return d + ` L${x} 1080 Z`; };
+const WALLS = {
+  mountains: { label:'Mountains', sky:sky('#1E2023','#3A3B3D','#77736C','#2A2B2D'),
+    back: SUN(1520,300) + P('M0 560 L180 470 L330 520 L520 380 L690 470 L860 330 L1040 450 L1230 360 L1420 470 L1600 400 L1780 480 L1920 430 L1920 1080 L0 1080 Z','#4A4B4D'),
+    front: P('M0 720 L240 610 L420 660 L640 470 L760 540 L900 440 L1010 505 L1180 460 L1320 560 L1500 520 L1700 640 L1920 590 L1920 1080 L0 1080 Z','#232427') + P('M0 860 L300 780 L560 840 L900 760 L1240 830 L1560 770 L1920 840 L1920 1080 L0 1080 Z','#0A0A0A') },
+  dunes: { label:'Dunes', sky:sky('#221F1C','#4A423A','#857767','#2A2521'),
+    back: SUN(400,310) + P('M0 470 Q300 360 620 430 T1240 400 T1920 420 L1920 1080 L0 1080 Z','#5E554B'),
+    front: P('M0 590 Q400 420 820 455 T1600 450 T1920 500 L1920 1080 L0 1080 Z','#2E2925') + P('M0 880 Q480 780 960 850 T1920 820 L1920 1080 L0 1080 Z','#0A0A0A') },
+  skyline: { label:'Skyline', sky:sky('#1C1E24','#34363E','#6E6A66','#26272B'),
+    back: SUN(1520,300) + P(steps([[120,470],[80,430],[140,455],[60,380],[110,440],[160,465],[70,400],[130,450],[90,420],[150,460],[60,350],[100,430],[140,450],[80,410],[120,440],[110,470],[90,445],[110,430]]),'#45464B'),
+    front: P(steps([[160,560],[120,500],[90,450],[140,470],[70,425],[130,460],[110,440],[150,480],[80,430],[120,455],[100,425],[140,465],[90,445],[130,490],[100,520],[190,560]]),'#222327') + P(steps([[400,830],[300,860],[500,840],[400,870],[320,845]]),'#0A0A0A') },
+  sea: { label:'Sea', sky:sky('#1E2124','#3B3E41','#7C7A74','#2A2C2F'),
+    back: SUN(1520,330) + P('M0 1080 L0 430 L160 385 L300 375 L440 410 L600 460 L1920 460 L1920 1080 Z','#4A4B4D'),
+    front: P('M0 455 L1920 455 L1920 1080 L0 1080 Z','#26292C') + '<rect x="1462" y="478" width="116" height="5" rx="2" fill="#FF3B1F" opacity=".7"/><rect x="1482" y="504" width="76" height="4" rx="2" fill="#FF3B1F" opacity=".5"/><rect x="1500" y="534" width="40" height="3" rx="1.5" fill="#FF3B1F" opacity=".35"/>' + P('M0 860 Q240 820 480 860 T960 860 T1440 860 T1920 860 L1920 1080 L0 1080 Z','#0A0A0A') },
+  photo: { label:'Your photo', sky:sky('#2B2F33','#4F5458','#8C8F8A','#3A3D40'), back:'', front:'', photo:true }
+};
+
+// ---------- Settings (in the app: DataStore) ----------
+const DEFAULTS = {
+  profiles:[{ id:'alex', name:'Alex' }, { id:'sam', name:'Sam' }], active:'alex',
+  dock:['stremio','disney','prime','youtube','ytmusic','iplayer'],
+  loc:{ name:'Lisbon, Portugal', lat:38.7223, lon:-9.1393 }, units:'c', weather:true,
+  wx:{ t:8, text:'Light rain', hi:10, lo:5 }, wall:'mountains', h24:true, access:true
+};
+const KEY = 'couch-launcher-mockup';
+const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));
+function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v) return Object.assign(fresh(), v); } catch (e) {} return fresh(); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(C)); } catch (e) {} }
+let C = load();
+
+// ---------- Sample history (in the app: Room, recorded from media sessions) ----------
 const t = (a,b) => `linear-gradient(160deg, ${a} 0%, ${b} 100%)`;
-// Sample history. In the app this comes from Room, recorded from media sessions.
 const H = {
   alex: [
     ['iplayer','The Traitors','S4 E7 · 24 min left · ends 09:27',62,t('#3B3B3D','#161617')],
@@ -119,73 +230,306 @@ const H = {
     ['ytmusic','Focus flow','Mix · 2 h 10 min',20,t('#36444A','#101416')]
   ]
 };
-const S = { profile:'alex', focus:null, view:'home', card:0 };
-const $ = id => document.getElementById(id);
 
-function items() {
-  return H[S.profile].filter(i => S.focus ? i[0] === S.focus : i[0] !== 'ytmusic').slice(0,4);
+// ---------- UI state ----------
+const SECTIONS = ['Profiles','Dock','Weather','Wallpaper','Clock','Keep watching'];
+const S = { view:'home', zone:'dock', focus:null, top:0, card:0, sec:0, sz:'nav', row:0, col:0, moving:null, confirm:null, results:null, photo:null };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const profile = id => C.profiles.find(p => p.id === id);
+const multi = () => C.profiles.length > 1;
+const topCount = () => (multi() ? C.profiles.length : 0) + 1;
+const wallSky = id => id === 'photo' && S.photo ? `url("${S.photo}") center/cover no-repeat` : WALLS[id].sky;
+const deg = v => Math.round(C.units === 'f' ? v * 9 / 5 + 32 : v);
+const fmtTime = (d, h24) => { const h = d.getHours(), m = String(d.getMinutes()).padStart(2,'0'); return h24 ? String(h).padStart(2,'0') + ':' + m : (h % 12 || 12) + ':' + m; };
+
+function shelfItems() {
+  if (!C.access) return [];
+  return (H[C.active] || []).filter(i => S.focus ? i[0] === S.focus : !(APP[i[0]] && APP[i[0]].music)).slice(0, 4);
 }
-function render() {
+
+// ---------- Render: home and shelf ----------
+function renderHome() {
+  const w = WALLS[C.wall] || WALLS.mountains;
+  $('home').style.background = wallSky(C.wall);
+  $('back').innerHTML = w.back; $('front').innerHTML = w.front; $('scrim').hidden = !w.photo;
+  const atTop = S.view === 'home' && S.zone === 'top';
   $('inner').classList.toggle('shelf', S.view === 'shelf');
-  $('profiles').innerHTML = ['alex','sam'].map(p =>
-    `<button data-p="${p}" class="${p===S.profile?'on':''}" aria-pressed="${p===S.profile}"><span>${p[0].toUpperCase()}</span>${p}</button>`).join('');
-  $('dock').innerHTML = APPS.map(a =>
-    `<div class="app ${a.id===S.focus?'on':''}"><button data-a="${a.id}" aria-label="${a.label}">${a.mono}</button><label>${a.label}</label></div>`).join('');
-  const music = S.focus === 'ytmusic';
+  $('profiles').hidden = !multi();
+  $('profiles').innerHTML = multi() ? C.profiles.map((p,i) =>
+    `<button data-p="${p.id}" class="${p.id === C.active ? 'on' : ''} ${atTop && S.top === i ? 'f' : ''}" aria-pressed="${p.id === C.active}"><span>${esc(p.name[0].toUpperCase())}</span>${esc(p.name)}</button>`).join('') : '';
+  $('gear').classList.toggle('f', atTop && S.top === topCount() - 1);
+  $('locrow').hidden = $('wx').hidden = !C.weather;
+  $('locname').textContent = C.loc.name;
+  $('wx').textContent = `${deg(C.wx.t)}° ${C.wx.text} · H ${deg(C.wx.hi)}° L ${deg(C.wx.lo)}°`;
+  $('dock').innerHTML = C.dock.map(id => APP[id]).map(a =>
+    `<div class="app ${a.id === S.focus ? 'on' : ''}"><button data-a="${a.id}" aria-label="${a.label}">${a.mono}</button><label>${a.label}</label></div>`).join('');
+  const music = S.focus && APP[S.focus].music;
   const word = music ? 'Keep listening' : 'Keep watching';
-  $('hint').innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF3B1F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${S.view==='shelf'?'M6 15l6-6 6 6':'M6 9l6 6 6-6'}"/></svg>` +
-    (S.view === 'shelf' ? 'Back to home' : `${word} · ${S.focus ? NAME[S.focus] : 'all apps'}`);
+  const label = S.focus ? APP[S.focus].label : null;
+  $('hint').innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF3B1F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${S.view === 'shelf' ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>` +
+    (S.view === 'shelf' ? 'Back to home' : `${word} · ${label || 'all apps'}`);
   $('stitle').textContent = word;
-  $('scope').textContent = S.focus ? 'In ' + NAME[S.focus] : 'All apps';
-  $('who').textContent = 'Watching as ' + (S.profile === 'alex' ? 'Alex' : 'Sam');
-  $('cards').innerHTML = items().map((i,n) => `
-    <article class="card ${S.view==='shelf'&&n===S.card?'focus':''}">
+  $('scope').textContent = label ? 'In ' + label : 'All apps';
+  const name = profile(C.active).name;
+  $('who').textContent = 'Watching as ' + name;
+  const its = shelfItems();
+  $('cards').innerHTML = its.length ? its.map((i,n) => `
+    <article class="card ${S.view === 'shelf' && n === S.card ? 'focus' : ''}">
       <div class="art mono" style="background:${i[4]}">
         ${i[5] ? '<span class="new">New episode</span>' : ''}
-        <span class="tag">${NAME[i[0]]}</span>
+        <span class="tag">${APP[i[0]].label}</span>
         <div class="bar"><b style="width:${i[3]}%"></b></div>
       </div>
       <div class="title">${i[1]}</div>
       <div class="sub mono">${i[2]}</div>
-    </article>`).join('');
+    </article>`).join('')
+    : `<div class="empty mono">${!C.access ? 'Keep watching needs media access. Turn it on in Settings › Keep watching.'
+        : label ? `Nothing from ${label} yet for ${esc(name)}.` : `Nothing here yet. What ${esc(name)} plays will show up here.`}</div>`;
 }
+
+// ---------- Render: settings ----------
+const head = (title, desc) => `<h1>${title}</h1><p class="desc mono">${desc}</p>`;
+const note = s => `<p class="note mono">${s}</p>`;
+const ctl = (r, c, act, arg, html, cls = 'ctl') => `<button class="${cls}" data-r="${r}" data-c="${c}" data-act="${act}" data-arg="${arg}">${html}</button>`;
+const on = b => b ? ' on' : '';
+const placeName = (x, long) => long ? [x.name, x.admin1, x.country].filter(Boolean).join(', ')
+  : `${x.name}, ${x.admin1 && x.admin1 !== x.name ? x.admin1 : x.country}`;
+const thumb = id => `<div class="th" style="background:${wallSky(id)}"><svg class="layer" viewBox="0 0 1920 1080" preserveAspectRatio="none">${WALLS[id].back}<text x="960" y="490" text-anchor="middle" font-family="Doto, monospace" font-weight="900" font-size="440" letter-spacing="-6" fill="#F2F2F0">09:03</text>${WALLS[id].front}</svg></div>`;
+
+const DETAIL = [
+  () => { // Profiles
+    let r = 0, h = head('Profiles', 'Everyone gets their own Keep watching. Up to 5 profiles.');
+    const n = C.profiles.length;
+    for (const p of C.profiles) {
+      const cf = S.confirm === p.id;
+      h += `<div class="row"><span class="ini">${esc(p.name[0].toUpperCase())}</span><span class="lbl">${esc(p.name)}</span>${p.id === C.active ? '<span class="val">Active</span>' : ''}`
+        + ctl(r, 0, 'rename', p.id, 'Rename') + (n > 1 ? ctl(r, 1, 'remove', p.id, cf ? 'OK again to remove' : 'Remove', 'ctl' + (cf ? ' warn' : '')) : '') + '</div>';
+      r++;
+    }
+    if (n < 5) h += `<div class="row add">${ctl(r, 0, 'add', '', '+ Add profile')}</div>`;
+    return h + note('With one profile, the switch on the home screen is hidden. Removing a profile deletes its history.');
+  },
+  () => { // Dock
+    let h = head('Dock', 'Up to 7 apps. OK on a dock app picks it up, Left and Right move it, OK drops it.');
+    h += `<div class="dockrow">${C.dock.map((id,i) => ctl(0, i, 'pick', i, APP[id].mono, 'dk' + (S.moving === i ? ' lift' : ''))).join('')}</div>`;
+    const cur = S.sz === 'detail' && S.row === 0 && C.dock[S.col] ? APP[C.dock[S.col]].label : null;
+    h += `<div class="sublabel mono">${S.moving !== null ? 'Moving ' + APP[C.dock[S.moving]].label : cur ? cur + ' · OK to move' : 'Installed apps'}</div><div class="grid">`;
+    INSTALLED.forEach((a,i) => {
+      const inDock = C.dock.includes(a.id), full = !inDock && C.dock.length >= 7;
+      h += ctl(1 + Math.floor(i / 5), i % 5, 'toggle', a.id,
+        `<span class="c">${a.mono}</span><span class="nm">${a.label}</span><span class="st">${inDock ? 'In dock · ' + (C.dock.indexOf(a.id) + 1) : full ? 'Dock full' : 'Add'}</span>`, 'tile' + on(inDock));
+    });
+    return h + '</div>';
+  },
+  () => { // Weather
+    let r = 0, h = head('Weather', 'Current conditions and today’s high and low, from Open-Meteo. Refreshes every 30 minutes.');
+    h += `<div class="row"><span class="lbl">Location</span><span class="val">${esc(C.loc.name)}</span>${ctl(r++, 0, 'search', '', 'Change')}</div>`;
+    if (S.results === 'loading') h += note('Searching…');
+    else if (S.results === 'error') h += note('Could not reach Open-Meteo. Check the connection and try again.');
+    else if (Array.isArray(S.results)) {
+      h += S.results.length ? `<div class="sublabel mono" style="margin-top:8px">Pick a place · Back to cancel</div>` + S.results.map((x,i) => ctl(r++, 0, 'pickloc', i, esc(placeName(x, true)), 'ctl res')).join('')
+        : note('No matches. Try another spelling.');
+    }
+    h += `<div class="row"><span class="lbl">Units</span>${ctl(r, 0, 'units', 'c', '°C', 'ctl' + on(C.units === 'c'))}${ctl(r, 1, 'units', 'f', '°F', 'ctl' + on(C.units === 'f'))}</div>`; r++;
+    h += `<div class="row"><span class="lbl">Show weather</span>${ctl(r, 0, 'weather', '1', 'On', 'ctl' + on(C.weather))}${ctl(r, 1, 'weather', '0', 'Off', 'ctl' + on(!C.weather))}</div>`;
+    return h;
+  },
+  () => head('Wallpaper', 'Scenes are drawn in layers so the clock sits behind the landscape. A photo puts the clock in front.')
+    + `<div class="walls">${Object.keys(WALLS).map((id,i) => ctl(0, i, 'wall', id, thumb(id) + `<span>${WALLS[id].label}${C.wall === id ? ' · In use' : ''}</span>`, 'wall' + on(C.wall === id))).join('')}</div>`
+    + note(S.photo || C.wall !== 'photo' ? '' : 'No photo picked yet. OK on Your photo to choose one.'),
+  () => { // Clock
+    const d = new Date();
+    return head('Clock', 'Uses the TV’s time zone.')
+      + `<div class="row"><span class="lbl">Format</span><span class="val">${fmtTime(d, C.h24)}</span>${ctl(0, 0, 'h24', '1', '24 hour', 'ctl' + on(C.h24))}${ctl(0, 1, 'h24', '0', '12 hour', 'ctl' + on(!C.h24))}</div>`;
+  },
+  () => { // Keep watching
+    let h = head('Keep watching', 'Built from what apps report while they play. It needs media access, which you grant once.');
+    h += `<div class="row"><span class="lbl">Media access</span><span class="val status ${C.access ? 'ok' : ''}"><i></i>${C.access ? 'Granted' : 'Not granted'}</span>${ctl(0, 0, 'check', '', 'Check again')}</div>`;
+    if (!C.access) h += `<ol class="steps mono">
+      <li>On the TV: Settings › System › About, press Android TV OS build 7 times, then turn on USB or network debugging in Developer options.</li>
+      <li>On a computer on the same Wi-Fi:<code>adb connect &lt;TV address&gt;</code><code>adb shell cmd notification allow_listener &lt;package&gt;/&lt;listener&gt;</code></li>
+      <li>Come back here and press Check again.</li></ol>`;
+    return h + note('Mockup only: Check again flips the state so you can see both.');
+  }
+];
+
+function rowsOf() {
+  const rows = [];
+  $('sdetail').querySelectorAll('[data-r]').forEach(e => { const r = +e.dataset.r; (rows[r] = rows[r] || [])[+e.dataset.c] = e; });
+  return rows;
+}
+function renderSettings() {
+  $('settings').classList.toggle('open', S.view === 'settings');
+  if (S.view !== 'settings') return;
+  $('snav').innerHTML = SECTIONS.map((s,i) => `<button data-sec="${i}" class="${i === S.sec ? 'cur' : ''} ${S.sz === 'nav' && i === S.sec ? 'f' : ''}">${s}</button>`).join('');
+  const box = $('sdetail');
+  box.innerHTML = DETAIL[S.sec]();
+  if (S.sz === 'detail') {
+    const rows = rowsOf();
+    if (!rows.length) S.sz = 'nav';
+    else {
+      S.row = Math.min(S.row, rows.length - 1); S.col = Math.min(S.col, rows[S.row].length - 1);
+      if (S.sec === 1) box.innerHTML = DETAIL[1](); // refresh the "OK to move" label for the clamped focus
+      const f = rowsOf()[S.row][S.col]; f.classList.add('f');
+      const top = f.offsetTop, bot = top + f.offsetHeight;
+      if (top < box.scrollTop + 24) box.scrollTop = Math.max(0, top - 24);
+      else if (bot > box.scrollTop + box.clientHeight - 24) box.scrollTop = bot - box.clientHeight + 24;
+    }
+  } else box.scrollTop = 0;
+  if (S.sz === 'nav') $('snav').children[S.sec].classList.add('f');
+  const k = (key, what) => `<span><b>${key}</b>${what}</span>`;
+  $('sfoot').innerHTML = S.moving !== null ? k('← →', 'Move app') + k('OK', 'Drop')
+    : S.sz === 'nav' ? k('↑ ↓', 'Section') + k('OK', 'Open') + k('Back', 'Close settings')
+    : k('Arrows', 'Move') + k('OK', 'Select') + k('Back', 'Sections');
+}
+function render() { renderHome(); renderSettings(); }
+
+// ---------- Actions ----------
+const askName = cur => (prompt('Profile name (on the TV this opens the on-screen keyboard)', cur) || '').trim().slice(0, 12);
+function act(a, arg) {
+  if (a !== 'remove') S.confirm = null;
+  switch (a) {
+    case 'rename': { const v = askName(profile(arg).name); if (v) profile(arg).name = v; break; }
+    case 'add': { const v = askName(''); if (v) { const id = 'p' + Date.now(); C.profiles.push({ id, name:v }); H[id] = []; } break; }
+    case 'remove':
+      if (S.confirm !== arg) { S.confirm = arg; break; }
+      C.profiles = C.profiles.filter(p => p.id !== arg); delete H[arg];
+      if (C.active === arg) C.active = C.profiles[0].id;
+      S.confirm = null; break;
+    case 'pick': S.moving = S.moving === null ? +arg : null; break;
+    case 'toggle': {
+      const i = C.dock.indexOf(arg);
+      if (i >= 0) { if (C.dock.length > 1) { C.dock.splice(i, 1); if (S.focus === arg) S.focus = null; } }
+      else if (C.dock.length < 7) C.dock.push(arg);
+      break;
+    }
+    case 'search': search(); return;
+    case 'pickloc': { const x = S.results[+arg]; C.loc = { name:placeName(x), lat:x.latitude, lon:x.longitude }; S.results = null; S.row = 0; S.col = 0; fetchWx(); break; }
+    case 'units': C.units = arg; break;
+    case 'weather': C.weather = arg === '1'; break;
+    case 'wall': if (arg === 'photo' && !S.photo) { $('file').click(); return; } C.wall = arg; break;
+    case 'h24': C.h24 = arg === '1'; tick(); break;
+    case 'check': C.access = !C.access; break;
+  }
+  save(); render();
+}
+async function search() {
+  const q = (prompt('Search for a town or city') || '').trim();
+  if (!q) return;
+  S.results = 'loading'; render();
+  try {
+    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&format=json&name=' + encodeURIComponent(q));
+    S.results = (await r.json()).results || [];
+  } catch (e) { S.results = 'error'; }
+  S.row = Array.isArray(S.results) && S.results.length ? 1 : 0; S.col = 0; render();
+}
+const WMO = c => ({ 0:'Clear', 1:'Mostly clear', 2:'Partly cloudy', 3:'Overcast', 45:'Fog', 48:'Fog', 51:'Light drizzle', 53:'Drizzle', 55:'Heavy drizzle',
+  56:'Freezing drizzle', 57:'Freezing drizzle', 61:'Light rain', 63:'Rain', 65:'Heavy rain', 66:'Freezing rain', 67:'Freezing rain', 71:'Light snow', 73:'Snow',
+  75:'Heavy snow', 77:'Snow grains', 80:'Showers', 81:'Showers', 82:'Heavy showers', 85:'Snow showers', 86:'Snow showers', 95:'Thunderstorm', 96:'Thunderstorm', 99:'Thunderstorm' }[c] || '');
+async function fetchWx() {
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${C.loc.lat}&longitude=${C.loc.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`);
+    const j = await r.json();
+    C.wx = { t:j.current.temperature_2m, text:WMO(j.current.weather_code), hi:j.daily.temperature_2m_max[0], lo:j.daily.temperature_2m_min[0] };
+    save(); render();
+  } catch (e) { /* keep the last reading */ }
+}
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { S.photo = rd.result; C.wall = 'photo'; save(); render(); };
+  rd.readAsDataURL(f);
+});
+function openSettings() { S.view = 'settings'; S.sec = 0; S.sz = 'nav'; resetDetail(); }
+function resetDetail() { S.row = 0; S.col = 0; S.results = null; S.moving = null; S.confirm = null; }
+function cycleProfile() { const i = C.profiles.findIndex(p => p.id === C.active); C.active = C.profiles[(i + 1) % C.profiles.length].id; save(); }
+
+// ---------- Input ----------
 document.addEventListener('click', e => {
-  const p = e.target.closest('[data-p]'), a = e.target.closest('[data-a]');
-  if (p) S.profile = p.dataset.p;
+  const el = e.target;
+  const sec = el.closest('[data-sec]'), c = el.closest('#sdetail [data-r]');
+  if (sec) { S.sec = +sec.dataset.sec; S.sz = 'nav'; resetDetail(); return render(); }
+  if (c) { S.sz = 'detail'; S.row = +c.dataset.r; S.col = +c.dataset.c; return act(c.dataset.act, c.dataset.arg); }
+  if (el.closest('#gear')) { openSettings(); return render(); }
+  const p = el.closest('[data-p]'), a = el.closest('[data-a]');
+  if (p) { C.active = p.dataset.p; save(); }
   else if (a) S.focus = a.dataset.a === S.focus ? null : a.dataset.a;
-  else if (e.target.closest('#hint')) S.view = S.view === 'shelf' ? 'home' : 'shelf';
+  else if (el.closest('#hint')) S.view = S.view === 'shelf' ? 'home' : 'shelf';
   else return;
   S.card = 0; render();
 });
+
+function settingsKey(k) {
+  if (k !== 'Enter') S.confirm = null;
+  if (S.sz === 'nav') {
+    if (k === 'ArrowUp') { S.sec = Math.max(0, S.sec - 1); resetDetail(); }
+    else if (k === 'ArrowDown') { S.sec = Math.min(SECTIONS.length - 1, S.sec + 1); resetDetail(); }
+    else if (k === 'ArrowRight' || k === 'Enter') { S.sz = 'detail'; S.row = 0; S.col = 0; }
+    else if (k === 'Escape') { S.view = 'home'; S.zone = 'top'; S.top = topCount() - 1; }
+    else return false;
+    return true;
+  }
+  const rows = rowsOf();
+  if (S.moving !== null) {
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      const j = S.moving + (k === 'ArrowLeft' ? -1 : 1);
+      if (j >= 0 && j < C.dock.length) { [C.dock[S.moving], C.dock[j]] = [C.dock[j], C.dock[S.moving]]; S.moving = j; S.col = j; save(); }
+    } else if (k === 'Enter' || k === 'Escape') S.moving = null;
+    return true;
+  }
+  if (k === 'ArrowUp') { if (S.row > 0) { S.row--; S.col = Math.min(S.col, rows[S.row].length - 1); } }
+  else if (k === 'ArrowDown') { if (S.row < rows.length - 1) { S.row++; S.col = Math.min(S.col, rows[S.row].length - 1); } }
+  else if (k === 'ArrowLeft') { if (S.col > 0) S.col--; else S.sz = 'nav'; }
+  else if (k === 'ArrowRight') { if (S.col < rows[S.row].length - 1) S.col++; }
+  else if (k === 'Enter') { const el = rows[S.row] && rows[S.row][S.col]; if (el) act(el.dataset.act, el.dataset.arg); return 'done'; }
+  else if (k === 'Escape') { if (S.results) { S.results = null; S.row = 0; } else S.sz = 'nav'; }
+  else return false;
+  return true;
+}
+
 document.addEventListener('keydown', e => {
-  const i = S.focus ? APPS.findIndex(a => a.id === S.focus) : -1;
-  if (S.view === 'home') {
-    if (e.key === 'ArrowRight') S.focus = APPS[Math.min(i + 1, APPS.length - 1)].id;
-    else if (e.key === 'ArrowLeft') S.focus = i <= 0 ? null : APPS[i - 1].id;
-    else if (e.key === 'ArrowDown') { S.view = 'shelf'; S.card = 0; }
-    else if (e.key === 'ArrowUp') S.focus = null;
-    else if (e.key.toLowerCase() === 'p') S.profile = S.profile === 'alex' ? 'sam' : 'alex';
+  const k = e.key;
+  if (S.view === 'settings') {
+    const r = settingsKey(k);
+    if (!r) return;
+    e.preventDefault(); if (r !== 'done') render(); return;
+  }
+  if (S.view === 'shelf') {
+    const n = shelfItems().length;
+    if (k === 'ArrowRight') S.card = Math.min(S.card + 1, Math.max(n - 1, 0));
+    else if (k === 'ArrowLeft') S.card = Math.max(S.card - 1, 0);
+    else if (k === 'ArrowUp' || k === 'Escape') S.view = 'home';
+    else return;
+  } else if (S.zone === 'top') {
+    const n = topCount();
+    if (k === 'ArrowLeft') S.top = Math.max(0, S.top - 1);
+    else if (k === 'ArrowRight') S.top = Math.min(n - 1, S.top + 1);
+    else if (k === 'ArrowDown') S.zone = 'dock';
+    else if (k === 'Enter') { if (S.top < n - 1) { C.active = C.profiles[S.top].id; save(); } else openSettings(); }
+    else if (k.toLowerCase() === 'p') cycleProfile();
     else return;
   } else {
-    const n = items().length;
-    if (e.key === 'ArrowRight') S.card = Math.min(S.card + 1, n - 1);
-    else if (e.key === 'ArrowLeft') S.card = Math.max(S.card - 1, 0);
-    else if (e.key === 'ArrowUp' || e.key === 'Escape') S.view = 'home';
+    const D = C.dock, i = S.focus ? D.indexOf(S.focus) : -1;
+    if (k === 'ArrowRight') S.focus = D[Math.min(i + 1, D.length - 1)];
+    else if (k === 'ArrowLeft') S.focus = i <= 0 ? null : D[i - 1];
+    else if (k === 'ArrowDown') { S.view = 'shelf'; S.card = 0; }
+    else if (k === 'ArrowUp') { S.zone = 'top'; S.focus = null; S.top = multi() ? C.profiles.findIndex(p => p.id === C.active) : 0; }
+    else if (k.toLowerCase() === 'p') cycleProfile();
+    else if (k.toLowerCase() === 'r') { try { localStorage.removeItem(KEY); } catch (err) {} C = fresh(); S.photo = null; S.focus = null; fetchWx(); }
     else return;
   }
-  e.preventDefault(); render();
+  e.preventDefault(); S.card = S.view === 'shelf' ? S.card : 0; render();
 });
+
 function tick() {
   const d = new Date();
-  $('clock').textContent = d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', timeZone:'Europe/London' });
-  $('date').textContent = d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', timeZone:'Europe/London' });
+  $('clock').textContent = fmtTime(d, C.h24);
+  $('date').textContent = d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' });
 }
-function fit() {
-  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-  $('stage').style.transform = `scale(${s})`;
-}
+function fit() { $('stage').style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; }
 addEventListener('resize', fit);
-fit(); tick(); setInterval(tick, 10000); render();
+fit(); tick(); setInterval(tick, 10000); render(); fetchWx(); setInterval(fetchWx, 30 * 60 * 1000);
 </script>
 </body>
 </html>

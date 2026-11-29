@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap">
 <style>
-  :root { --ink:#0A0A0A; --paper:#F2F2F0; --grey:#B9B7B1; --muted:#8A8A87; --accent:#FF3B1F; --glass:rgba(20,20,21,.72); --line:rgba(255,255,255,.22); }
+  :root { color-scheme:dark; --ink:#0A0A0A; --paper:#F2F2F0; --grey:#B9B7B1; --muted:#8A8A87; --accent:#FF3B1F; --glass:rgba(20,20,21,.72); --line:rgba(255,255,255,.22); }
   [hidden] { display:none !important; }
   html,body { margin:0; height:100%; background:#000; }
   body { display:flex; align-items:center; justify-content:center; overflow:hidden; font-family:Inter,system-ui,sans-serif; color:var(--paper); }
@@ -113,7 +113,19 @@
   .steps code { display:block; margin-top:8px; font:16px 'Space Mono',monospace; text-transform:none; letter-spacing:0; color:var(--paper); background:rgba(255,255,255,.06); padding:10px 16px; border-radius:12px; }
   .s-foot { position:absolute; left:616px; right:96px; bottom:56px; display:flex; gap:48px; font-size:16px; color:var(--muted); }
   .s-foot b { color:var(--paper); font-weight:400; margin-right:10px; }
-  .help { position:fixed; left:16px; bottom:12px; font:13px 'Space Mono',monospace; color:#666; }
+  .help { position:fixed; left:16px; bottom:12px; max-width:calc(100% - 220px); font:13px 'Space Mono',monospace; color:#666; }
+  .ask { position:absolute; inset:0; z-index:10; background:rgba(5,5,6,.78); display:flex; align-items:center; justify-content:center; }
+  .ask-box { width:880px; padding:48px; border-radius:36px; background:#141415; border:1px solid var(--line); display:flex; flex-direction:column; gap:24px; }
+  .ask-box label { font-size:20px; color:var(--grey); }
+  .ask-box input { height:88px; padding:0 32px; border-radius:24px; border:1px solid var(--line); background:var(--ink); color:var(--paper); font:500 36px Inter,sans-serif; outline:none; }
+  .ask-box input:focus { box-shadow:0 0 0 4px var(--accent); }
+  .ask-foot { display:flex; align-items:center; gap:16px; font-size:15px; color:var(--muted); }
+  .ask-foot span { margin-left:auto; }
+  .ask-box .ctl:focus-visible { outline:none; box-shadow:0 0 0 4px var(--accent); }
+  .remote { position:fixed; right:max(16px, env(safe-area-inset-right, 0px)); bottom:max(12px, env(safe-area-inset-bottom, 0px)); display:grid; grid-template-columns:repeat(3,44px); gap:6px; z-index:20; }
+  .remote button { height:44px; border-radius:22px; border:1px solid rgba(255,255,255,.2); background:rgba(20,20,21,.85); color:#F2F2F0; font:700 13px 'Space Mono',monospace; cursor:pointer; padding:0; }
+  .remote button:active, .remote button:focus-visible { background:#F2F2F0; color:#0A0A0A; outline:none; }
+  .remote .ok { background:#FF3B1F; color:#0A0A0A; border-color:transparent; }
 </style>
 </head>
 <body>
@@ -157,9 +169,21 @@
     <div class="s-detail" id="sdetail"></div>
     <div class="s-foot mono" id="sfoot"></div>
   </section>
+  <div class="ask" id="ask" hidden>
+    <div class="ask-box" role="dialog" aria-labelledby="asklabel">
+      <label class="mono" id="asklabel" for="askinput"></label>
+      <input id="askinput" maxlength="40" autocomplete="off" spellcheck="false">
+      <div class="ask-foot mono"><button class="ctl on" id="askok">OK</button><button class="ctl" id="askcancel">Cancel</button><span>On the TV this is the on-screen keyboard</span></div>
+    </div>
+  </div>
+</div>
+<div class="remote" id="remote" aria-label="Remote control">
+  <span></span><button data-k="ArrowUp" aria-label="Up">&#9650;</button><span></span>
+  <button data-k="ArrowLeft" aria-label="Left">&#9664;</button><button class="ok" data-k="Enter">OK</button><button data-k="ArrowRight" aria-label="Right">&#9654;</button>
+  <button data-k="Escape">BACK</button><button data-k="ArrowDown" aria-label="Down">&#9660;</button><button data-k="w" aria-label="Preview weather">WX</button>
 </div>
 <input type="file" id="file" accept="image/*" hidden>
-<div class="help">Arrows = D-pad · Enter = OK · Esc = Back · P = switch profile · W = preview weather · R = reset mockup <span id="fxlabel"></span></div>
+<div class="help">Arrows or the remote = D-pad · Enter = OK · Esc = Back · P = profile · W = weather · R = reset <span id="fxlabel"></span></div>
 <script>
 // ---------- Apps (in the app: PackageManager, with real icons) ----------
 const INSTALLED = [
@@ -337,8 +361,8 @@ const DETAIL = [
     if (S.results === 'loading') h += note('Searching…');
     else if (S.results === 'error') h += note('Could not reach Open-Meteo. Check the connection and try again.');
     else if (Array.isArray(S.results)) {
-      h += S.results.length ? `<div class="sublabel mono" style="margin-top:8px">Pick a place · Back to cancel</div>` + S.results.map((x,i) => ctl(r++, 0, 'pickloc', i, esc(placeName(x, true)), 'ctl res')).join('')
-        : note('No matches. Try another spelling.');
+      h += S.results.length ? `<div class="sublabel mono" style="margin-top:8px">Pick a place · Back to cancel${S.offline ? ' · Offline sample places' : ''}</div>` + S.results.map((x,i) => ctl(r++, 0, 'pickloc', i, esc(placeName(x, true)), 'ctl res')).join('')
+        : note(S.offline ? 'Live search is offline here. Try one of the sample places: ' + PLACES.map(p => p.name).join(', ') + '.' : 'No matches. Try another spelling.');
     }
     h += `<div class="row"><span class="lbl">Units</span>${ctl(r, 0, 'units', 'c', '°C', 'ctl' + on(C.units === 'c'))}${ctl(r, 1, 'units', 'f', '°F', 'ctl' + on(C.units === 'f'))}</div>`; r++;
     h += `<div class="row"><span class="lbl">Show weather</span>${ctl(r, 0, 'weather', '1', 'On', 'ctl' + on(C.weather))}${ctl(r, 1, 'weather', '0', 'Off', 'ctl' + on(!C.weather))}</div>`;
@@ -397,12 +421,28 @@ function renderSettings() {
 function render() { renderHome(); renderSettings(); }
 
 // ---------- Actions ----------
-const askName = cur => (prompt('Profile name (on the TV this opens the on-screen keyboard)', cur) || '').trim().slice(0, 12);
+// Text entry (in the app: the TV's on-screen keyboard)
+let askCb = null;
+function ask(label, value, cb) {
+  $('asklabel').textContent = label; $('askinput').value = value || ''; $('ask').hidden = false; askCb = cb;
+  setTimeout(() => { $('askinput').focus(); $('askinput').select(); }, 0);
+}
+function closeAsk(ok) {
+  const cb = askCb, v = $('askinput').value.trim(); askCb = null; $('ask').hidden = true; $('askinput').blur();
+  if (ok && cb && v) cb(v);
+}
+$('askinput').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter') { e.preventDefault(); closeAsk(true); } else if (e.key === 'Escape') { e.preventDefault(); closeAsk(false); }
+});
+$('askok').addEventListener('click', () => closeAsk(true));
+$('askcancel').addEventListener('click', () => closeAsk(false));
+const askName = (cur, cb) => ask('Profile name', cur, v => { cb(v.slice(0, 12)); save(); render(); });
 function act(a, arg) {
   if (a !== 'remove') S.confirm = null;
   switch (a) {
-    case 'rename': { const v = askName(profile(arg).name); if (v) profile(arg).name = v; break; }
-    case 'add': { const v = askName(''); if (v) { const id = 'p' + Date.now(); C.profiles.push({ id, name:v }); H[id] = H.sample2 || []; delete H.sample2; } break; }
+    case 'rename': { const p = profile(arg); askName(p.name, v => { p.name = v; }); return; }
+    case 'add': askName('', v => { const id = 'p' + Date.now(); C.profiles.push({ id, name:v }); H[id] = H.sample2 || []; delete H.sample2; }); return;
     case 'remove':
       if (S.confirm !== arg) { S.confirm = arg; break; }
       C.profiles = C.profiles.filter(p => p.id !== arg); delete H[arg];
@@ -416,7 +456,7 @@ function act(a, arg) {
       break;
     }
     case 'search': search(); return;
-    case 'pickloc': { const x = S.results[+arg]; C.loc = { name:placeName(x), lat:x.latitude, lon:x.longitude }; S.results = null; S.row = 0; S.col = 0; fetchWx(); break; }
+    case 'pickloc': { const x = S.results[+arg]; C.loc = { name:placeName(x), lat:x.latitude, lon:x.longitude }; S.results = null; S.row = 0; S.col = 0; if (x.wx) C.wx = { ...x.wx }; else fetchWx(); break; }
     case 'units': C.units = arg; break;
     case 'weather': C.weather = arg === '1'; break;
     case 'wall': if (arg === 'photo' && !S.photo) { $('file').click(); return; } C.wall = arg; break;
@@ -427,14 +467,31 @@ function act(a, arg) {
   }
   save(); render();
 }
-async function search() {
-  const q = (prompt('Search for a town or city') || '').trim();
-  if (!q) return;
-  S.results = 'loading'; render();
+// Used when Open-Meteo can't be reached (for example in a shared preview), each with a typical reading.
+const PLACES = [
+  ['London','England','United Kingdom',51.5074,-0.1278,{ t:8, text:'Light rain', hi:10, lo:5, code:61, day:1 }],
+  ['Paris','Île-de-France','France',48.8566,2.3522,{ t:11, text:'Overcast', hi:13, lo:7, code:3, day:1 }],
+  ['Tokyo','Tokyo','Japan',35.6762,139.6503,{ t:5, text:'Clear', hi:9, lo:2, code:0, day:0 }],
+  ['Oslo','Oslo','Norway',59.9139,10.7522,{ t:-3, text:'Snow', hi:-1, lo:-6, code:73, day:1 }],
+  ['Reykjavik','Capital Region','Iceland',64.1466,-21.9426,{ t:-1, text:'Snow showers', hi:1, lo:-4, code:85, day:1 }],
+  ['Mumbai','Maharashtra','India',19.0760,72.8777,{ t:29, text:'Thunderstorm', hi:32, lo:25, code:95, day:1 }],
+  ['New York','New York','United States',40.7128,-74.0060,{ t:9, text:'Rain', hi:11, lo:6, code:63, day:1 }],
+  ['San Francisco','California','United States',37.7749,-122.4194,{ t:12, text:'Fog', hi:15, lo:10, code:45, day:1 }],
+  ['Sydney','New South Wales','Australia',-33.8688,151.2093,{ t:24, text:'Clear', hi:27, lo:19, code:0, day:1 }],
+  ['Beirut','Beirut','Lebanon',33.8938,35.5018,{ t:19, text:'Partly cloudy', hi:21, lo:15, code:2, day:1 }],
+  ['Dubai','Dubai','United Arab Emirates',25.2048,55.2708,{ t:27, text:'Clear', hi:30, lo:22, code:0, day:1 }],
+  ['Glasgow','Scotland','United Kingdom',55.8642,-4.2518,{ t:6, text:'Drizzle', hi:7, lo:3, code:53, day:1 }]
+].map(([name, admin1, country, latitude, longitude, wx]) => ({ name, admin1, country, latitude, longitude, wx }));
+function search() { ask('Search for a town or city', '', runSearch); }
+async function runSearch(q) {
+  S.results = 'loading'; S.offline = false; render();
   try {
     const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&format=json&name=' + encodeURIComponent(q));
     S.results = (await r.json()).results || [];
-  } catch (e) { S.results = 'error'; }
+  } catch (e) {
+    const n = q.toLowerCase();
+    S.offline = true; S.results = PLACES.filter(p => (p.name + ' ' + p.country).toLowerCase().includes(n)).slice(0, 5);
+  }
   S.row = Array.isArray(S.results) && S.results.length ? 1 : 0; S.col = 0; render();
 }
 const WMO = c => ({ 0:'Clear', 1:'Mostly clear', 2:'Partly cloudy', 3:'Overcast', 45:'Fog', 48:'Fog', 51:'Light drizzle', 53:'Drizzle', 55:'Heavy drizzle',
@@ -502,6 +559,7 @@ function settingsKey(k) {
 }
 
 document.addEventListener('keydown', e => {
+  if (!$('ask').hidden) return;
   const k = e.key;
   if (S.view === 'settings') {
     const r = settingsKey(k);
@@ -653,7 +711,8 @@ function drawAir(t, dt) {
 }
 let lastFrame = performance.now();
 function frame(now) {
-  const dt = Math.min(.05, (now - lastFrame) / 1000); lastFrame = now;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dt = still ? 0 : Math.min(.05, (now - lastFrame) / 1000); lastFrame = now; if (still) now = 0;
   $('fxlabel').textContent = S.preview ? '· Previewing ' + LABEL[S.preview] : '';
   if (!C.fx || !C.weather) {
     if (FX.key !== 'off') { FX.key = 'off'; skyCtx.clearRect(0, 0, 1920, 1080); airCtx.clearRect(0, 0, 1920, 1080); $('home').dataset.sun = ''; }
@@ -664,6 +723,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+document.querySelectorAll('#remote [data-k]').forEach(b => b.addEventListener('click', () => document.dispatchEvent(new KeyboardEvent('keydown', { key:b.dataset.k, bubbles:true }))));
 fit(); tick(); setInterval(tick, 10000); render(); fetchWx(); setInterval(fetchWx, 30 * 60 * 1000); requestAnimationFrame(frame);
 </script>
 </body>

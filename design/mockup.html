@@ -15,7 +15,11 @@
   #inner { position:absolute; left:0; top:0; width:1920px; height:1560px; transition:transform 420ms cubic-bezier(.2,.7,.2,1); }
   #inner.shelf { transform:translateY(-480px); }
   .home { position:absolute; inset:0 0 auto 0; height:1080px; overflow:hidden; }
-  .layer { position:absolute; inset:0; width:100%; height:100%; }
+  .layer { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .sun { transition:fill 1.2s ease, opacity 1.2s ease; }
+  #home[data-sun="dim"] .sun { opacity:.35; }
+  #home[data-sun="hide"] .sun { opacity:0; }
+  #home[data-sun="moon"] .sun { fill:#F2F2F0; }
   .scrim { position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,.15) 35%,rgba(0,0,0,.15) 60%,rgba(0,0,0,.75) 100%); }
   .clock { position:absolute; left:0; right:0; top:110px; text-align:center; font-family:Doto,'Space Mono',monospace; font-weight:900; font-size:440px; line-height:1; letter-spacing:-6px; }
   .dots { position:absolute; inset:0; background-image:radial-gradient(rgba(255,255,255,.07) 1.2px,transparent 1.4px); background-size:22px 22px; pointer-events:none; }
@@ -116,10 +120,12 @@
 <div id="stage">
   <div id="inner">
     <section class="home" id="home" aria-label="Home">
+      <canvas class="layer" id="fxsky" width="1920" height="1080" aria-hidden="true"></canvas>
       <svg class="layer" id="back" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="scrim" id="scrim" hidden></div>
       <div class="clock" id="clock">09:03</div>
       <svg class="layer" id="front" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <canvas class="layer" id="fxair" width="1920" height="1080" aria-hidden="true"></canvas>
       <div class="dots"></div>
       <header>
         <div class="meta mono">
@@ -153,7 +159,7 @@
   </section>
 </div>
 <input type="file" id="file" accept="image/*" hidden>
-<div class="help">Arrows = D-pad · Enter = OK · Esc = Back · P = switch profile · R = reset mockup</div>
+<div class="help">Arrows = D-pad · Enter = OK · Esc = Back · P = switch profile · W = preview weather · R = reset mockup <span id="fxlabel"></span></div>
 <script>
 // ---------- Apps (in the app: PackageManager, with real icons) ----------
 const INSTALLED = [
@@ -168,7 +174,7 @@ const APP = Object.fromEntries(INSTALLED.map(a => [a.id, a]));
 // ---------- Wallpapers ----------
 const sky = (a,b,c,d) => `linear-gradient(180deg,${a} 0%,${b} 38%,${c} 62%,${d} 100%)`;
 const P = (d,f) => `<path d="${d}" fill="${f}"/>`;
-const SUN = (x,y) => `<circle cx="${x}" cy="${y}" r="46" fill="#FF3B1F"/>`;
+const SUN = (x,y) => `<circle class="sun" cx="${x}" cy="${y}" r="46" fill="#FF3B1F"/>`;
 const steps = segs => { let x = 0, d = 'M0 1080'; for (const [w,y] of segs) { d += ` L${x} ${y} L${x+w} ${y}`; x += w; } return d + ` L${x} 1080 Z`; };
 const WALLS = {
   mountains: { label:'Mountains', sky:sky('#1E2023','#3A3B3D','#77736C','#2A2B2D'),
@@ -182,16 +188,18 @@ const WALLS = {
     front: P(steps([[160,560],[120,500],[90,450],[140,470],[70,425],[130,460],[110,440],[150,480],[80,430],[120,455],[100,425],[140,465],[90,445],[130,490],[100,520],[190,560]]),'#222327') + P(steps([[400,830],[300,860],[500,840],[400,870],[320,845]]),'#0A0A0A') },
   sea: { label:'Sea', sky:sky('#1E2124','#3B3E41','#7C7A74','#2A2C2F'),
     back: SUN(1520,330) + P('M0 1080 L0 430 L160 385 L300 375 L440 410 L600 460 L1920 460 L1920 1080 Z','#4A4B4D'),
-    front: P('M0 455 L1920 455 L1920 1080 L0 1080 Z','#26292C') + '<rect x="1462" y="478" width="116" height="5" rx="2" fill="#FF3B1F" opacity=".7"/><rect x="1482" y="504" width="76" height="4" rx="2" fill="#FF3B1F" opacity=".5"/><rect x="1500" y="534" width="40" height="3" rx="1.5" fill="#FF3B1F" opacity=".35"/>' + P('M0 860 Q240 820 480 860 T960 860 T1440 860 T1920 860 L1920 1080 L0 1080 Z','#0A0A0A') },
+    front: P('M0 455 L1920 455 L1920 1080 L0 1080 Z','#26292C') + '<rect class="sun" x="1462" y="478" width="116" height="5" rx="2" fill="#FF3B1F" opacity=".7"/><rect class="sun" x="1482" y="504" width="76" height="4" rx="2" fill="#FF3B1F" opacity=".5"/><rect class="sun" x="1500" y="534" width="40" height="3" rx="1.5" fill="#FF3B1F" opacity=".35"/>' + P('M0 860 Q240 820 480 860 T960 860 T1440 860 T1920 860 L1920 1080 L0 1080 Z','#0A0A0A') },
   photo: { label:'Your photo', sky:sky('#2B2F33','#4F5458','#8C8F8A','#3A3D40'), back:'', front:'', photo:true }
 };
+// Where each scene's sun sits, so the weather effects can light it.
+WALLS.mountains.sun = [1520,300]; WALLS.dunes.sun = [400,310]; WALLS.skyline.sun = [1520,300]; WALLS.sea.sun = [1520,330];
 
 // ---------- Settings (in the app: DataStore) ----------
 const DEFAULTS = {
   profiles:[{ id:'alex', name:'Alex' }, { id:'sam', name:'Sam' }], active:'alex',
   dock:['stremio','disney','prime','youtube','ytmusic','iplayer'],
   loc:{ name:'Lisbon, Portugal', lat:38.7223, lon:-9.1393 }, units:'c', weather:true,
-  wx:{ t:8, text:'Light rain', hi:10, lo:5 }, wall:'mountains', h24:true, access:true
+  wx:{ t:8, text:'Light rain', hi:10, lo:5, code:61, day:1 }, wall:'mountains', h24:true, access:true, fx:true
 };
 const KEY = 'couch-launcher-mockup';
 const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));
@@ -337,7 +345,9 @@ const DETAIL = [
   },
   () => head('Wallpaper', 'Scenes are drawn in layers so the clock sits behind the landscape. A photo puts the clock in front.')
     + `<div class="walls">${Object.keys(WALLS).map((id,i) => ctl(0, i, 'wall', id, thumb(id) + `<span>${WALLS[id].label}${C.wall === id ? ' · In use' : ''}</span>`, 'wall' + on(C.wall === id))).join('')}</div>`
-    + note(S.photo || C.wall !== 'photo' ? '' : 'No photo picked yet. OK on Your photo to choose one.'),
+    + note(S.photo || C.wall !== 'photo' ? '' : 'No photo picked yet. OK on Your photo to choose one.')
+    + `<div class="row" style="margin-top:32px"><span class="lbl">Weather effects</span><span class="val">${C.weather ? 'Follows ' + esc(C.loc.name) : 'Needs weather on'}</span>${ctl(1, 0, 'fx', '1', 'On', 'ctl' + on(C.fx))}${ctl(1, 1, 'fx', '0', 'Off', 'ctl' + on(!C.fx))}</div>`
+    + PREVIEW.map((row, r) => `<div class="row"><span class="lbl">${r ? '' : 'Preview <span class="val">mockup only</span>'}</span>${row.map(([id, label], c) => ctl(2 + r, c, 'preview', id, label, 'ctl' + on((S.preview || '') === id))).join('')}</div>`).join(''),
   () => { // Clock
     const d = new Date();
     return head('Clock', 'Uses the TV’s time zone.')
@@ -411,6 +421,8 @@ function act(a, arg) {
     case 'wall': if (arg === 'photo' && !S.photo) { $('file').click(); return; } C.wall = arg; break;
     case 'h24': C.h24 = arg === '1'; tick(); break;
     case 'check': C.access = !C.access; break;
+    case 'fx': C.fx = arg === '1'; break;
+    case 'preview': S.preview = arg || null; break;
   }
   save(); render();
 }
@@ -429,9 +441,9 @@ const WMO = c => ({ 0:'Clear', 1:'Mostly clear', 2:'Partly cloudy', 3:'Overcast'
   75:'Heavy snow', 77:'Snow grains', 80:'Showers', 81:'Showers', 82:'Heavy showers', 85:'Snow showers', 86:'Snow showers', 95:'Thunderstorm', 96:'Thunderstorm', 99:'Thunderstorm' }[c] || '');
 async function fetchWx() {
   try {
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${C.loc.lat}&longitude=${C.loc.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`);
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${C.loc.lat}&longitude=${C.loc.lon}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`);
     const j = await r.json();
-    C.wx = { t:j.current.temperature_2m, text:WMO(j.current.weather_code), hi:j.daily.temperature_2m_max[0], lo:j.daily.temperature_2m_min[0] };
+    C.wx = { t:j.current.temperature_2m, text:WMO(j.current.weather_code), hi:j.daily.temperature_2m_max[0], lo:j.daily.temperature_2m_min[0], code:j.current.weather_code, day:j.current.is_day };
     save(); render();
   } catch (e) { /* keep the last reading */ }
 }
@@ -516,6 +528,7 @@ document.addEventListener('keydown', e => {
     else if (k === 'ArrowDown') { S.view = 'shelf'; S.card = 0; }
     else if (k === 'ArrowUp') { S.zone = 'top'; S.focus = null; S.top = multi() ? C.profiles.findIndex(p => p.id === C.active) : 0; }
     else if (k.toLowerCase() === 'p') cycleProfile();
+    else if (k.toLowerCase() === 'w') { const ids = PREVIEW.flat().map(p => p[0]); S.preview = ids[(ids.indexOf(S.preview || '') + 1) % ids.length] || null; }
     else if (k.toLowerCase() === 'r') { try { localStorage.removeItem(KEY); } catch (err) {} C = fresh(); S.photo = null; S.focus = null; fetchWx(); }
     else return;
   }
@@ -529,7 +542,128 @@ function tick() {
 }
 function fit() { $('stage').style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; }
 addEventListener('resize', fit);
-fit(); tick(); setInterval(tick, 10000); render(); fetchWx(); setInterval(fetchWx, 30 * 60 * 1000);
+// ---------- Weather effects (in the app: a Compose Canvas driven by withFrameNanos) ----------
+const PREVIEW = [
+  [['', 'Live'], ['clear', 'Sun'], ['partly', 'Some cloud'], ['overcast', 'Overcast'], ['fog', 'Fog']],
+  [['drizzle', 'Drizzle'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['night', 'Clear night']]
+];
+const LABEL = Object.fromEntries(PREVIEW.flat());
+// Open-Meteo WMO code -> effect. level 0 light, 1 moderate, 2 heavy.
+function condition() {
+  if (S.preview) return { kind: S.preview === 'night' ? 'clear' : S.preview, night: S.preview === 'night', level: 1 };
+  const c = C.wx.code ?? 61, night = C.wx.day === 0;
+  const kind = c <= 1 ? 'clear' : c === 2 ? 'partly' : c === 3 ? 'overcast' : c <= 48 ? 'fog' : c <= 57 ? 'drizzle'
+    : (c <= 67 || (c >= 80 && c <= 82)) ? 'rain' : (c <= 77 || c === 85 || c === 86) ? 'snow' : 'storm';
+  const level = [55, 57, 65, 67, 75, 82, 86, 99].includes(c) ? 2 : [51, 56, 61, 66, 71, 77, 80, 85].includes(c) ? 0 : 1;
+  return { kind, night, level };
+}
+const FX = { key:null, c:null, parts:[], clouds:[], stars:[], mist:[], flash:0, nextFlash:0 };
+const skyCtx = $('fxsky').getContext('2d'), airCtx = $('fxair').getContext('2d');
+const rnd = (a, b) => a + Math.random() * (b - a);
+const RAINY = { drizzle:1, rain:1, storm:1 };
+const SUN_STATE = { clear:'', partly:'', overcast:'hide', fog:'dim', drizzle:'dim', rain:'hide', storm:'hide', snow:'dim' };
+const TINT = { overcast:'rgba(18,20,23,.35)', fog:'rgba(150,150,148,.10)', drizzle:'rgba(18,20,23,.3)', rain:'rgba(14,16,19,.42)', storm:'rgba(6,7,10,.55)', snow:'rgba(205,210,215,.07)' };
+
+function newPart(kind, anywhere) {
+  const y = anywhere ? rnd(-100, 1080) : rnd(-140, -20);
+  if (kind === 'snow') return { x:rnd(-100, 2020), y, r:rnd(1.5, 4.5), vy:rnd(40, 110), sway:rnd(12, 40), ph:rnd(0, 6.28), a:rnd(.45, .9) };
+  if (kind === 'drizzle') return { x:rnd(-200, 2020), y, len:rnd(10, 20), vy:rnd(520, 720), a:rnd(.14, .28) };
+  return { x:rnd(-300, 2020), y, len:rnd(24, kind === 'storm' ? 64 : 46), vy:rnd(1200, kind === 'storm' ? 2100 : 1650), a:rnd(.16, .42) };
+}
+function setupFx(c) {
+  const key = [c.kind, c.night, c.level, C.wall].join();
+  if (FX.key === key) return;
+  FX.key = key; FX.c = c;
+  const counts = { drizzle:[60, 90, 130], rain:[110, 200, 300], storm:[260, 300, 340], snow:[80, 150, 240] }[c.kind];
+  FX.parts = counts ? Array.from({ length:counts[c.level] }, () => newPart(c.kind, true)) : [];
+  const nClouds = { partly:4, overcast:9, fog:3, drizzle:6, rain:7, storm:8, snow:6 }[c.kind] || 0;
+  FX.clouds = Array.from({ length:nClouds }, () => ({ x:rnd(-600, 1920), y:rnd(40, 360), w:rnd(420, 780), h:rnd(70, 130), v:rnd(5, 14) }));
+  FX.stars = c.night && (c.kind === 'clear' || c.kind === 'partly') ? Array.from({ length:150 }, () => ({ x:rnd(0, 1920), y:rnd(0, 520), r:rnd(.6, 1.8), ph:rnd(0, 6.28), s:rnd(.5, 1.6) })) : [];
+  FX.mist = c.kind === 'fog' ? Array.from({ length:8 }, (_, i) => ({ x:rnd(0, 1920), y:330 + i * 85, w:rnd(900, 1600), h:rnd(80, 150), v:rnd(8, 18) * (i % 2 ? 1 : -1), a:rnd(.09, .17) })) : [];
+  FX.nextFlash = performance.now() / 1000 + 1.5;
+  $('home').dataset.sun = c.night ? 'moon' : SUN_STATE[c.kind];
+}
+function puff(ctx, x, y, r, rgb, a) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+function drawSky(t, dt) {
+  const ctx = skyCtx, c = FX.c, sun = WALLS[C.wall].sun;
+  ctx.clearRect(0, 0, 1920, 1080);
+  if (c.night) { ctx.fillStyle = 'rgba(3,4,8,.55)'; ctx.fillRect(0, 0, 1920, 1080); }
+  if (TINT[c.kind]) { ctx.fillStyle = TINT[c.kind]; ctx.fillRect(0, 0, 1920, 1080); }
+  for (const s of FX.stars) { ctx.globalAlpha = .3 + .35 * Math.sin(t * s.s + s.ph); ctx.fillStyle = '#F2F2F0'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.29); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  if (sun && c.night) puff(ctx, sun[0], sun[1], 280, '242,242,240', .16);
+  if (sun && !c.night && (c.kind === 'clear' || c.kind === 'partly')) {
+    const k = c.kind === 'clear' ? 1 : .55, pulse = .85 + .15 * Math.sin(t * .8);
+    puff(ctx, sun[0], sun[1], 560, '255,120,80', .32 * k * pulse);
+    puff(ctx, sun[0], sun[1], 220, '255,170,130', .28 * k * pulse);
+    ctx.save(); ctx.translate(sun[0], sun[1]); ctx.rotate(t * .025); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 12; i++) {
+      const ang = i / 12 * Math.PI * 2, len = 950 + 140 * Math.sin(t * .5 + i * 1.7), half = .045 + .02 * Math.sin(t * .4 + i);
+      const a = Math.max(0, (.05 + .035 * Math.sin(t * .6 + i * 2.1)) * k);
+      const g = ctx.createRadialGradient(0, 0, 40, 0, 0, len);
+      g.addColorStop(0, `rgba(255,205,175,${a})`); g.addColorStop(1, 'rgba(255,205,175,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, len, ang - half, ang + half); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  const dark = c.kind === 'rain' || c.kind === 'storm', rgb = dark ? '120,122,126' : '225,223,218', a = c.kind === 'partly' ? .13 : dark ? .22 : .18;
+  for (const cl of FX.clouds) {
+    cl.x += cl.v * dt; if (cl.x > 1920 + 200) cl.x = -cl.w - 200;
+    puff(ctx, cl.x, cl.y, cl.h * 1.5, rgb, a); puff(ctx, cl.x + cl.w * .3, cl.y - cl.h * .35, cl.h * 1.9, rgb, a);
+    puff(ctx, cl.x + cl.w * .62, cl.y - cl.h * .1, cl.h * 1.6, rgb, a); puff(ctx, cl.x + cl.w * .9, cl.y + cl.h * .1, cl.h * 1.2, rgb, a);
+  }
+}
+function drawAir(t, dt) {
+  const ctx = airCtx, c = FX.c;
+  ctx.clearRect(0, 0, 1920, 1080);
+  if (RAINY[c.kind]) {
+    const wind = c.kind === 'storm' ? .22 : .12;
+    ctx.strokeStyle = '#D2D6DA'; ctx.lineCap = 'round'; ctx.lineWidth = c.kind === 'drizzle' ? 1.2 : 1.8;
+    for (let i = 0; i < FX.parts.length; i++) {
+      const p = FX.parts[i];
+      p.y += p.vy * dt; p.x += p.vy * wind * dt;
+      if (p.y - p.len > 1080) { FX.parts[i] = newPart(c.kind, false); continue; }
+      ctx.globalAlpha = p.a; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.len * wind, p.y - p.len); ctx.stroke();
+    }
+  }
+  if (c.kind === 'snow') {
+    ctx.fillStyle = '#F2F2F0';
+    for (let i = 0; i < FX.parts.length; i++) {
+      const p = FX.parts[i];
+      p.y += p.vy * dt; p.x += Math.sin(t * .9 + p.ph) * p.sway * dt;
+      if (p.y - p.r > 1080) { FX.parts[i] = newPart('snow', false); continue; }
+      ctx.globalAlpha = p.a; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  for (const m of FX.mist) {
+    m.x += m.v * dt; if (m.x > 1920 + m.w / 2) m.x = -m.w / 2; if (m.x < -m.w / 2) m.x = 1920 + m.w / 2;
+    ctx.save(); ctx.translate(m.x, m.y); ctx.scale(m.w / m.h / 2, 1); puff(ctx, 0, 0, m.h, '205,205,202', m.a); ctx.restore();
+  }
+  if (c.kind === 'storm') {
+    if (t > FX.nextFlash) { FX.flash = 1; FX.nextFlash = t + rnd(6, 13); FX.reflash = Math.random() < .6 ? t + .18 : 0; }
+    if (FX.reflash && t > FX.reflash) { FX.flash = .7; FX.reflash = 0; }
+    if (FX.flash > 0) { ctx.fillStyle = `rgba(232,236,244,${.2 * FX.flash})`; ctx.fillRect(0, 0, 1920, 1080); FX.flash = Math.max(0, FX.flash - dt * 4); }
+  }
+}
+let lastFrame = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - lastFrame) / 1000); lastFrame = now;
+  $('fxlabel').textContent = S.preview ? '· Previewing ' + LABEL[S.preview] : '';
+  if (!C.fx || !C.weather) {
+    if (FX.key !== 'off') { FX.key = 'off'; skyCtx.clearRect(0, 0, 1920, 1080); airCtx.clearRect(0, 0, 1920, 1080); $('home').dataset.sun = ''; }
+  } else {
+    setupFx(condition());
+    if (S.view !== 'settings') { drawSky(now / 1000, dt); drawAir(now / 1000, dt); }
+  }
+  requestAnimationFrame(frame);
+}
+
+fit(); tick(); setInterval(tick, 10000); render(); fetchWx(); setInterval(fetchWx, 30 * 60 * 1000); requestAnimationFrame(frame);
 </script>
 </body>
 </html>

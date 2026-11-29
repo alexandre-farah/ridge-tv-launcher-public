@@ -50,7 +50,7 @@ Sections:
 1. **Profiles.** One row per profile: initial, name, ACTIVE tag on the active one, then RENAME and REMOVE. Rename and Add open the TV's on-screen keyboard; names are trimmed and capped at 12 characters. Remove needs a second OK: the button turns red and reads "OK AGAIN TO REMOVE"; moving away cancels. Removing a profile deletes its history; removing the active one switches to the first profile. Remove is not shown when only one profile is left. The ADD PROFILE row disappears at 5.
 2. **Dock.** At the top, the current dock as a row of circles. OK on one picks it up (it turns red and lifts), Left and Right move it, OK or Back drops it. Below, a grid of every launchable app (5 columns) with its icon, name and state: IN DOCK · <position>, ADD, or DOCK FULL. OK adds an app to the end of the dock or removes it. At least one app stays in the dock; at most 7.
 3. **Weather.** Location row with a CHANGE button: it opens the keyboard, searches Open-Meteo's geocoding API and lists up to five matches ("Paris, Île-de-France, France"); OK picks one, Back cancels. The home screen shows it as "<place>, <region or country>". Units: °C or °F. Show weather: on or off.
-4. **Wallpaper.** A row of thumbnails, each showing the scene with the clock in place: Mountains, Dunes, Skyline, Sea, Your photo. OK applies one; the one in use has an off-white outline and "· IN USE" after its name.
+4. **Wallpaper.** A row of thumbnails, each showing the scene with the clock in place: Mountains, Dunes, Skyline, Sea, Your photo. OK applies one; the one in use has an off-white outline and "· IN USE" after its name. Below: Weather effects on or off (on by default; needs weather on).
 5. **Clock.** 24 hour or 12 hour (12 hour shows no AM/PM, like 9:03). The time zone is always the TV's own.
 6. **Keep watching.** Media access status (GRANTED, or NOT GRANTED with a red dot) and a CHECK AGAIN button. When not granted, show the steps to grant it (see Open questions).
 
@@ -61,11 +61,34 @@ On first launch, walk through four steps, each skippable and each the same scree
 - **Scenes** are built from layers: a sky gradient, a back layer (with the red sun), the clock, then front layers that cover the bottom of the digits. They're vector, so they scale to any resolution. Exact shapes and colours are in `design/mockup.html`.
 - **Your photo** fills the screen (cover crop) with the clock in front of it, plus a dark scrim at the top and bottom so the text and dock stay readable. There's no depth effect.
 
+## Weather effects
+The wallpaper mirrors the weather at the chosen location, using the same Open-Meteo reading as the weather line (`weather_code` and `is_day`, refreshed every 30 minutes). Changes cross-fade over about a second. Effects need weather on; turning them off leaves the plain scene.
+
+| Condition | WMO codes | Effect |
+|---|---|---|
+| Clear | 0, 1 | Warm glow around the sun that slowly breathes, plus 12 soft rays turning very slowly |
+| Some cloud | 2 | Weaker glow and rays, 4 light clouds drifting across the sky |
+| Overcast | 3 | Sun hidden, sky darkened, 9 clouds drifting |
+| Fog | 45, 48 | Sun dimmed, bands of mist drifting sideways across the landscape and clock |
+| Drizzle | 51 to 57 | Sun dimmed, fine faint rain |
+| Rain | 61 to 67, 80 to 82 | Sun hidden, darker sky, slanted rain streaks in front of the landscape and clock; light, moderate and heavy set the amount |
+| Snow | 71 to 77, 85, 86 | Sun dimmed, flakes of varying size falling and swaying |
+| Storm | 95 to 99 | Heavy, more slanted rain, very dark sky, and a soft lightning flash (sometimes double) every 6 to 13 seconds |
+| Night | any, when `is_day` is 0 | The sun becomes an off-white moon with a faint halo, sky darkened; on clear nights, twinkling stars |
+
+Layering: sky effects (tint, glow, rays, clouds, stars) sit between the sky and the back layer, so the landscape stays in front. Air effects (rain, snow, mist, lightning) sit above the front layer and below the header and dock. On Your photo, the sky effects are skipped and only the air effects apply.
+
+Performance and comfort:
+- Draw with one Compose `Canvas` per layer, driven by `withFrameNanos`. Particles are allocated once per condition change, not per frame. Caps: 340 rain streaks, 240 snowflakes.
+- Pause the animation when the home screen isn't visible (another app in front, Settings open).
+- If the system's animator duration scale is 0 (Remove animations in accessibility settings), draw a single still frame instead.
+- Lightning stays soft (at most 20% white) and never faster than every 6 seconds.
+
 ## Data
-- Settings (DataStore): profiles (id, name), active profile id, dock (ordered package names), location (name, latitude, longitude), units, weather on/off, wallpaper (scene id or photo uri), clock format, first run done.
+- Settings (DataStore): profiles (id, name), active profile id, dock (ordered package names), location (name, latitude, longitude), units, weather on/off, weather effects on/off, wallpaper (scene id or photo uri), clock format, first run done.
 - History item (Room): profile id, package, title, subtitle, artwork uri, position ms, duration ms, deep link (nullable), updatedAt, isNewEpisode. Deleted with its profile.
 - "Ends at" = now + (duration - position).
-- Weather: Open-Meteo forecast (current temperature and weather code, daily high and low) for the chosen location, refreshed every 30 minutes; keep the last reading if a refresh fails. Location search: Open-Meteo geocoding. Neither needs a key.
+- Weather: Open-Meteo forecast (current temperature, weather code and is_day, daily high and low) for the chosen location, refreshed every 30 minutes; keep the last reading if a refresh fails. Location search: Open-Meteo geocoding. Neither needs a key.
 
 ## Open questions
 - **Media access without ADB.** On many Google TV builds the notification access screen is not reachable from Settings, so granting it may need ADB, which is too much to ask of most people. Check on a real Google TV whose settings expose it, and whether opening `Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS` from our app works. Until then, the settings page shows the ADB steps.

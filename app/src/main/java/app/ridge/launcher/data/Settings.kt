@@ -1,0 +1,117 @@
+package app.ridge.launcher.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Profile(val id: String, val name: String)
+
+/** A place for the weather, picked from Open-Meteo's place search. */
+data class Place(val name: String, val latitude: Double, val longitude: Double)
+
+/** Everything the household sets up in Settings. Nothing here is hardcoded per household. */
+data class LauncherSettings(
+    val profiles: List<Profile> = listOf(Profile(DEFAULT_PROFILE_ID, "Home")),
+    val activeProfileId: String = DEFAULT_PROFILE_ID,
+    /** Package names in dock order, or null until the user has edited the dock (then a default is derived). */
+    val dock: List<String>? = null,
+    val wallpaper: String = "mountains",
+    val clock24: Boolean = true,
+    /** Null until a place is picked in Settings; the weather lines stay hidden until then. */
+    val place: Place? = null,
+    val fahrenheit: Boolean = false,
+    val showWeather: Boolean = true,
+    val weatherEffects: Boolean = true,
+) {
+    val activeProfile: Profile get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.first()
+    val weatherActive: Boolean get() = showWeather && place != null
+
+    companion object {
+        const val DEFAULT_PROFILE_ID = "home"
+        const val MAX_PROFILES = 5
+        const val MAX_DOCK = 7
+        const val MAX_NAME = 12
+    }
+}
+
+private val Context.dataStore by preferencesDataStore(name = "settings")
+
+private object Keys {
+    val profiles = stringPreferencesKey("profiles")
+    val active = stringPreferencesKey("active_profile")
+    val dock = stringPreferencesKey("dock")
+    val wallpaper = stringPreferencesKey("wallpaper")
+    val clock24 = booleanPreferencesKey("clock24")
+    val place = stringPreferencesKey("place")
+    val fahrenheit = booleanPreferencesKey("fahrenheit")
+    val showWeather = booleanPreferencesKey("show_weather")
+    val weatherEffects = booleanPreferencesKey("weather_effects")
+    val lastWeather = stringPreferencesKey("last_weather")
+}
+
+class SettingsRepository(private val context: Context) {
+
+    val settings: Flow<LauncherSettings> = context.dataStore.data.map(::read)
+
+    /** The last weather reading, so the home screen has something to show before the first refresh. */
+    val lastWeather: Flow<String?> = context.dataStore.data.map { it[Keys.lastWeather] }
+
+    suspend fun saveWeather(json: String) {
+        context.dataStore.edit { it[Keys.lastWeather] = json }
+    }
+
+    suspend fun update(transform: (LauncherSettings) -> LauncherSettings) {
+        context.dataStore.edit { prefs -> write(prefs, transform(read(prefs))) }
+    }
+
+    private fun read(p: Preferences): LauncherSettings {
+        val defaults = LauncherSettings()
+        val profiles = p[Keys.profiles]?.let(::decodeProfiles)?.takeIf { it.isNotEmpty() } ?: defaults.profiles
+        return LauncherSettings(
+            profiles = profiles,
+            activeProfileId = p[Keys.active]?.takeIf { id -> profiles.any { it.id == id } } ?: profiles.first().id,
+            dock = p[Keys.dock]?.let { s -> s.split(',').filter { it.isNotBlank() } },
+            wallpaper = p[Keys.wallpaper] ?: defaults.wallpaper,
+            clock24 = p[Keys.clock24] ?: defaults.clock24,
+            place = p[Keys.place]?.let(::decodePlace),
+            fahrenheit = p[Keys.fahrenheit] ?: defaults.fahrenheit,
+            showWeather = p[Keys.showWeather] ?: defaults.showWeather,
+            weatherEffects = p[Keys.weatherEffects] ?: defaults.weatherEffects,
+        )
+    }
+
+    private fun write(p: MutablePreferences, s: LauncherSettings) {
+        p[Keys.profiles] = encodeProfiles(s.profiles)
+        p[Keys.active] = s.activeProfileId
+        if (s.dock != null) p[Keys.dock] = s.dock.joinToString(",") else p.remove(Keys.dock)
+        p[Keys.wallpaper] = s.wallpaper
+        p[Keys.clock24] = s.clock24
+        if (s.place != null) p[Keys.place] = encodePlace(s.place) else p.remove(Keys.place)
+        p[Keys.fahrenheit] = s.fahrenheit
+        p[Keys.showWeather] = s.showWeather
+        p[Keys.weatherEffects] = s.weatherEffects
+    }
+
+    private fun encodeProfiles(list: List<Profile>): String =
+        JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name) }).toString()
+
+    private fun decodeProfiles(json: String): List<Profile> = runCatching {
+        val a = JSONArray(json)
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Profile(it.getString("id"), it.getString("name")) } }
+    }.getOrDefault(emptyList())
+
+    private fun encodePlace(p: Place): String =
+        JSONObject().put("name", p.name).put("lat", p.latitude).put("lon", p.longitude).toString()
+
+    private fun decodePlace(json: String): Place? = runCatching {
+        JSONObject(json).let { Place(it.getString("name"), it.getDouble("lat"), it.getDouble("lon")) }
+    }.getOrNull()
+}

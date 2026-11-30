@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV banner (shown in the TV's app list): the mountain scene in miniature. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="1920"
+    android:viewportHeight="1080">
+    <path android:pathData="M0,0h1920v1080h-1920z">
+        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="1080">
+                <item android:offset="0" android:color="#1E2023" />
+                <item android:offset="0.38" android:color="#3A3B3D" />
+                <item android:offset="0.62" android:color="#77736C" />
+                <item android:offset="1" android:color="#2A2B2D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FF3B1F" android:pathData="M1520,300m-46,0a46,46 0,1 1,92 0a46,46 0,1 1,-92 0" />
+    <path android:fillColor="#4A4B4D" android:pathData="M0,560L180,470L330,520L520,380L690,470L860,330L1040,450L1230,360L1420,470L1600,400L1780,480L1920,430L1920,1080L0,1080Z" />
+    <path android:fillColor="#232427" android:pathData="M0,720L240,610L420,660L640,470L760,540L900,440L1010,505L1180,460L1320,560L1500,520L1700,640L1920,590L1920,1080L0,1080Z" />
+    <path android:fillColor="#0A0A0A" android:pathData="M0,860L300,780L560,840L900,760L1240,830L1560,770L1920,840L1920,1080L0,1080Z" />
+</vector>

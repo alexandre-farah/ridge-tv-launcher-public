@@ -1,0 +1,92 @@
+package app.ridge.launcher.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.ridge.launcher.LauncherViewModel
+import app.ridge.launcher.data.Condition
+import kotlin.math.min
+
+/**
+ * Root of the launcher. [homePresses] goes up each time the Home button is pressed while we're in front,
+ * which closes whatever is open and returns to the dock. [previewSky] forces a weather effect (debug builds).
+ */
+@Composable
+fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val apps by vm.apps.collectAsStateWithLifecycle()
+    val weather by vm.weather.collectAsStateWithLifecycle()
+    val history by vm.historyItems.collectAsStateWithLifecycle()
+    val mediaAccess by vm.mediaAccess.collectAsStateWithLifecycle()
+    var showSettings by remember { mutableStateOf(false) }
+    var request by remember { mutableStateOf<TextRequest?>(null) }
+    var settingsWasOpen by remember { mutableStateOf(false) }
+    val gear = remember { FocusRequester() }
+
+    // A launcher has nowhere to go back to: Back on the home screen does nothing.
+    BackHandler { }
+
+    LaunchedEffect(homePresses) {
+        showSettings = false
+        request = null
+    }
+    LaunchedEffect(showSettings) {
+        if (showSettings) settingsWasOpen = true
+        else if (settingsWasOpen) { withFrameNanos { }; runCatching { gear.requestFocus() } }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Bg)) {
+        val unit = min(maxWidth.value / 1920f, maxHeight.value / 1080f)
+        CompositionLocalProvider(LocalUnit provides unit) {
+            val s = settings ?: return@CompositionLocalProvider
+            val dock = LauncherViewModel.dockApps(s, apps)
+            HomeScreen(
+                settings = s,
+                dock = dock,
+                apps = apps,
+                weather = weather,
+                history = history,
+                mediaAccess = mediaAccess,
+                previewSky = previewSky,
+                animate = !showSettings,
+                resetKey = homePresses,
+                gearRequester = gear,
+                onLaunch = vm::launch,
+                onResume = vm::resume,
+                onSwitchProfile = { id -> vm.update { it.copy(activeProfileId = id) } },
+                onOpenSettings = { showSettings = true },
+            )
+            if (showSettings) {
+                SettingsScreen(
+                    settings = s,
+                    apps = apps,
+                    dock = dock,
+                    onUpdate = { transform ->
+                        // The first dock edit saves the derived default, so edits apply to what's on screen.
+                        vm.update { cur -> transform(if (cur.dock == null) cur.copy(dock = dock.map { it.packageName }) else cur) }
+                    },
+                    onAsk = { label, initial, onDone -> request = TextRequest(label, initial, onDone) },
+                    onSearchPlaces = vm::searchPlaces,
+                    onChoosePlace = vm::choosePlace,
+                    mediaAccess = mediaAccess,
+                    onCheckMediaAccess = vm::refreshMediaAccess,
+                    onOpenTvSettings = vm::openTvSettings,
+                    onClose = { showSettings = false },
+                )
+            }
+            request?.let { TextEntryDialog(it, onDismiss = { request = null }) }
+        }
+    }
+}

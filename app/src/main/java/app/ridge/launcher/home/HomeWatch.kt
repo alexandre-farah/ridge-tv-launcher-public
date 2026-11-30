@@ -1,0 +1,48 @@
+package app.ridge.launcher.home
+
+import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
+import android.content.Intent
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import app.ridge.launcher.HomeActivity
+
+/**
+ * Google TV sends the remote's Home button to its own home screen, whatever app holds the Home role.
+ * This watch sees that home screen come forward and puts Ridge in front instead. It reads only which
+ * window opened (package and class), never what is on screen.
+ *
+ * Switched on once over ADB (see docs/SPEC.md, "Home button"):
+ * `adb shell settings put secure enabled_accessibility_services app.ridge.launcher/app.ridge.launcher.home.HomeWatch`
+ */
+class HomeWatch : AccessibilityService() {
+    private var lastJump = 0L
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        val cls = event.className?.toString() ?: return
+        if (pkg !in STOCK_HOMES || !cls.contains("HomeActivity")) return
+        // Google's home can report its window more than once per press; jump once.
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastJump < 800) return
+        lastJump = now
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_HOME)
+            .setComponent(ComponentName(this, HomeActivity::class.java))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        runCatching { startActivity(intent) }
+    }
+
+    override fun onInterrupt() = Unit
+
+    companion object {
+        /** Home screens that Google TV and Android TV builds bring up on Home. */
+        val STOCK_HOMES = setOf(
+            "com.google.android.apps.tv.launcherx",
+            "com.google.android.tvlauncher",
+            "com.google.android.leanbacklauncher",
+        )
+        const val COMPONENT = "app.ridge.launcher/app.ridge.launcher.home.HomeWatch"
+    }
+}

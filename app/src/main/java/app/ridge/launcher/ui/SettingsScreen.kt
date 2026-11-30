@@ -1,0 +1,634 @@
+@file:OptIn(ExperimentalComposeUiApi::class)
+
+package app.ridge.launcher.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import app.ridge.launcher.data.LaunchableApp
+import app.ridge.launcher.data.LauncherSettings
+import app.ridge.launcher.data.PlaceResult
+import app.ridge.launcher.data.Profile
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+
+private val SECTIONS = listOf("Profiles", "Dock", "Weather", "Wallpaper", "Clock", "Keep watching", "TV settings")
+private const val TV_SETTINGS = 6
+
+/**
+ * Settings: section list on the left, the focused section on the right. Every change saves at once.
+ * Back: cancels a dock move, then returns to the section list, then closes.
+ */
+@Composable
+fun SettingsScreen(
+    settings: LauncherSettings,
+    apps: List<LaunchableApp>,
+    dock: List<LaunchableApp>,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onAsk: (label: String, initial: String, onDone: (String) -> Unit) -> Unit,
+    onSearchPlaces: suspend (String) -> List<PlaceResult>,
+    onChoosePlace: (PlaceResult) -> Unit,
+    mediaAccess: Boolean,
+    onCheckMediaAccess: () -> Unit,
+    onOpenTvSettings: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var section by remember { mutableIntStateOf(0) }
+    var inDetail by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<Int?>(null) }
+    val navRequesters = remember { List(SECTIONS.size) { FocusRequester() } }
+    val firstControl = remember { FocusRequester() }
+    val focusNav = { runCatching { navRequesters[section].requestFocus() }; Unit }
+
+    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { navRequesters[0].requestFocus() } }
+    BackHandler {
+        when {
+            moving != null -> moving = null
+            inDetail -> focusNav()
+            else -> onClose()
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Ink.Bg)
+            // Keep D-pad focus inside Settings; the home screen underneath stays out of reach.
+            .focusProperties { exit = { FocusRequester.Cancel } }
+            .focusGroup(),
+    ) {
+        DotGrid()
+        Column(
+            Modifier.padding(start = 96.px, top = 64.px).width(400.px),
+            verticalArrangement = Arrangement.spacedBy(8.px),
+        ) {
+            Row(
+                Modifier.height(52.px).padding(bottom = 0.px),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.px),
+            ) {
+                Box(Modifier.size(10.px).clip(CircleShape).background(Ink.Accent))
+                Mono("Settings", 22)
+            }
+            Spacer(Modifier.height(28.px))
+            Column(Modifier.focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(8.px)) {
+                SECTIONS.forEachIndexed { i, name ->
+                    NavItem(
+                        name = name,
+                        current = i == section,
+                        modifier = Modifier.focusRequester(navRequesters[i]),
+                        onFocus = { section = i; moving = null },
+                        onClick = { if (i == TV_SETTINGS) onOpenTvSettings() },
+                    )
+                }
+            }
+        }
+        Box(Modifier.padding(start = 552.px, top = 64.px, bottom = 64.px).width(1.px).fillMaxHeight().background(Color(0x1AFFFFFF)))
+        Box(
+            Modifier
+                .padding(start = 616.px, top = 58.px, end = 90.px, bottom = 128.px)
+                .fillMaxSize()
+                .onFocusChanged { inDetail = it.hasFocus }
+                .focusProperties { enter = { if (inDetail) FocusRequester.Default else firstControl } }
+                .focusGroup(),
+        ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(6.px)) {
+                when (section) {
+                    0 -> ProfilesSection(settings, onUpdate, onAsk, focusNav, firstControl)
+                    1 -> DockSection(apps, dock, moving, { moving = it }, onUpdate, firstControl)
+                    2 -> WeatherSection(settings, onUpdate, onAsk, onSearchPlaces, onChoosePlace, firstControl)
+                    3 -> WallpaperSection(settings, onUpdate, firstControl)
+                    4 -> ClockSection(settings, onUpdate, firstControl)
+                    5 -> KeepWatchingSection(mediaAccess, onCheckMediaAccess, firstControl)
+                    TV_SETTINGS -> TvSettingsSection(onOpenTvSettings, firstControl)
+                }
+            }
+        }
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(start = 616.px, bottom = 56.px),
+            horizontalArrangement = Arrangement.spacedBy(48.px),
+        ) {
+            val hints = when {
+                moving != null -> listOf("← →" to "Move app", "OK" to "Drop")
+                inDetail -> listOf("Arrows" to "Move", "OK" to "Select", "Back" to "Sections")
+                else -> listOf("↑ ↓" to "Section", "→" to "Open", "Back" to "Close settings")
+            }
+            hints.forEach { (k, v) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.px)) { Mono(k, 16); Mono(v, 16, color = Ink.Muted) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(name: String, current: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    LaunchedEffect(focused) { if (focused) onFocus() }
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(72.px)
+            .clip(shape)
+            .background(
+                when { focused -> Ink.Paper; current -> Color(0x14FFFFFF); else -> Color.Transparent },
+            )
+            .then(if (focused) Modifier.border(4.px, Ink.Accent, shape) else Modifier)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 28.px),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Mono(name, 22, color = when { focused -> Ink.Bg; current -> Ink.Paper; else -> Ink.Grey })
+    }
+}
+
+@Composable
+private fun Heading(title: String, desc: String) {
+    Sans(title, 52)
+    Spacer(Modifier.height(12.px))
+    Para(desc)
+    Spacer(Modifier.height(40.px))
+}
+
+@Composable
+private fun Para(text: String, color: Color = Ink.Muted, size: Number = 17) {
+    BasicText(
+        text.uppercase(),
+        modifier = Modifier.width(1000.px),
+        style = TextStyle(fontFamily = SpaceMono, fontSize = size.tx, letterSpacing = 1.5.tx, lineHeight = (size.toFloat() * 1.6f).tx, color = color),
+    )
+}
+
+@Composable
+private fun SettingRow(modifier: Modifier = Modifier, dashed: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(28.px)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 96.px)
+            .clip(shape)
+            .background(if (dashed) Color.Transparent else Ink.Glass)
+            .border(1.px, if (dashed) Ink.Line else Ink.LineSoft, shape)
+            .padding(start = if (dashed) 20.px else 32.px, end = 20.px, top = 16.px, bottom = 16.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.px),
+        content = content,
+    )
+    Spacer(Modifier.height(14.px))
+}
+
+// ---------------------------------------------------------------- Profiles
+
+@Composable
+private fun ProfilesSection(
+    settings: LauncherSettings,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onAsk: (String, String, (String) -> Unit) -> Unit,
+    focusNav: () -> Unit,
+    first: FocusRequester,
+) {
+    var confirm by remember { mutableStateOf<String?>(null) }
+    val count = settings.profiles.size
+    Heading("Profiles", "Everyone gets their own Keep watching. Up to ${LauncherSettings.MAX_PROFILES} profiles.")
+    settings.profiles.forEachIndexed { index, p ->
+        SettingRow {
+            Box(Modifier.size(56.px).clip(CircleShape).background(Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) {
+                Mono(p.name.take(1), 22, tracking = 0, bold = true)
+            }
+            Sans(p.name, 28, Modifier.weight(1f), weight = FontWeight.Medium)
+            if (p.id == settings.activeProfileId) Mono("Active", 20, color = Ink.Grey)
+            Pill("Rename", modifier = if (index == 0) Modifier.focusRequester(first) else Modifier, onClick = {
+                confirm = null
+                onAsk("Profile name", p.name) { name ->
+                    onUpdate { s -> s.copy(profiles = s.profiles.map { if (it.id == p.id) it.copy(name = name.take(LauncherSettings.MAX_NAME)) else it }) }
+                }
+            })
+            if (count > 1) {
+                val armed = confirm == p.id
+                Pill(
+                    text = if (armed) "OK again to remove" else "Remove",
+                    warn = armed,
+                    modifier = Modifier.onFocusChanged { if (!it.isFocused && confirm == p.id) confirm = null },
+                    onClick = {
+                        if (!armed) confirm = p.id
+                        else {
+                            confirm = null
+                            onUpdate { s ->
+                                val rest = s.profiles.filter { it.id != p.id }
+                                s.copy(profiles = rest, activeProfileId = if (s.activeProfileId == p.id) rest.first().id else s.activeProfileId)
+                            }
+                            focusNav()
+                        }
+                    },
+                )
+            }
+        }
+    }
+    if (count < LauncherSettings.MAX_PROFILES) {
+        SettingRow(dashed = true) {
+            Pill("+ Add profile", onClick = {
+                onAsk("Profile name", "") { name ->
+                    onUpdate { s -> s.copy(profiles = s.profiles + Profile("p${System.currentTimeMillis()}", name.take(LauncherSettings.MAX_NAME))) }
+                }
+            })
+        }
+    }
+    Spacer(Modifier.height(10.px))
+    Para("With one profile, the switch on the home screen is hidden. Removing a profile deletes its history.", size = 15)
+}
+
+// ---------------------------------------------------------------- Dock
+
+@Composable
+private fun DockSection(
+    apps: List<LaunchableApp>,
+    dock: List<LaunchableApp>,
+    moving: Int?,
+    setMoving: (Int?) -> Unit,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    first: FocusRequester,
+) {
+    val pkgs = dock.map { it.packageName }
+    val requesters = remember(pkgs.size) { List(pkgs.size) { FocusRequester() } }
+    var focusedDock by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(moving) { moving?.let { withFrameNanos { }; runCatching { requesters[it].requestFocus() } } }
+
+    fun move(from: Int, to: Int) {
+        if (to !in pkgs.indices) return
+        val list = pkgs.toMutableList().apply { add(to, removeAt(from)) }
+        onUpdate { it.copy(dock = list) }
+        setMoving(to)
+    }
+
+    Heading("Dock", "Up to ${LauncherSettings.MAX_DOCK} apps. OK on a dock app picks it up, Left and Right move it, OK drops it.")
+    Row(
+        Modifier.padding(start = 8.px, top = 8.px, bottom = 36.px).focusRestorer().focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(28.px),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        dock.forEachIndexed { i, app ->
+            DockEditCircle(
+                app = app,
+                lifted = moving == i,
+                modifier = Modifier
+                    .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                    .focusRequester(requesters[i])
+                    .onPreviewKeyEvent { e ->
+                        if (moving == null || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (e.key) {
+                            Key.DirectionLeft -> { move(i, i - 1); true }
+                            Key.DirectionRight -> { move(i, i + 1); true }
+                            Key.DirectionUp, Key.DirectionDown -> true
+                            else -> false
+                        }
+                    },
+                onFocus = { focused -> focusedDock = if (focused) i else if (focusedDock == i) null else focusedDock },
+                onClick = { setMoving(if (moving == null) i else null) },
+            )
+        }
+    }
+    val label = when {
+        moving != null -> "Moving ${dock.getOrNull(moving)?.label ?: ""}"
+        focusedDock != null -> "${dock.getOrNull(focusedDock!!)?.label ?: ""} · OK to move"
+        else -> "Installed apps"
+    }
+    Mono(label, 16, color = Ink.Muted)
+    Spacer(Modifier.height(18.px))
+    Column(verticalArrangement = Arrangement.spacedBy(16.px)) {
+        apps.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(16.px)) {
+                row.forEach { app ->
+                    val index = pkgs.indexOf(app.packageName)
+                    AppTile(
+                        app = app,
+                        status = when {
+                            index >= 0 -> "In dock · ${index + 1}"
+                            pkgs.size >= LauncherSettings.MAX_DOCK -> "Dock full"
+                            else -> "Add"
+                        },
+                        inDock = index >= 0,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val next = when {
+                                index >= 0 && pkgs.size > 1 -> pkgs - app.packageName
+                                index < 0 && pkgs.size < LauncherSettings.MAX_DOCK -> pkgs + app.packageName
+                                else -> pkgs
+                            }
+                            if (next != pkgs) onUpdate { it.copy(dock = next) }
+                        },
+                    )
+                }
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockEditCircle(app: LaunchableApp, lifted: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    LaunchedEffect(focused) { onFocus(focused) }
+    val liftPx = with(LocalDensity.current) { 14.px.toPx() }
+    Box(
+        modifier
+            .size(88.px)
+            .graphicsLayer {
+                val s = if (lifted) 1.1f else 1f
+                scaleX = s; scaleY = s
+                translationY = if (lifted) -liftPx else 0f
+            }
+            .border(
+                width = if (focused || lifted) 4.px else 1.px,
+                color = when { lifted -> Ink.Accent; focused -> Ink.Accent; else -> Ink.Line },
+                shape = CircleShape,
+            )
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(if (focused || lifted) 4.px else 1.px)
+            .clip(CircleShape)
+            .background(if (lifted) Ink.Accent else Ink.Glass),
+    ) {
+        Image(
+            app.icon, app.label,
+            Modifier.fillMaxSize().graphicsLayer { alpha = if (lifted) .85f else 1f },
+            contentScale = ContentScale.Crop,
+        )
+    }
+}
+
+@Composable
+private fun AppTile(app: LaunchableApp, status: String, inDock: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(24.px)
+    Column(
+        modifier
+            .height(156.px)
+            .clip(shape)
+            .background(Ink.Glass)
+            .border(if (focused) 4.px else 1.px, if (focused) Ink.Accent else Ink.LineSoft, shape)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 12.px),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.px, Alignment.CenterVertically),
+    ) {
+        Box(
+            Modifier
+                .size(60.px)
+                .then(if (inDock) Modifier.border(3.px, Ink.Paper, CircleShape).padding(3.px) else Modifier)
+                .clip(CircleShape),
+        ) {
+            Image(app.icon, app.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Sans(app.label, 20, weight = FontWeight.Medium)
+        Mono(status, 13, color = if (inDock) Ink.Paper else Ink.Muted, tracking = 1.5)
+    }
+}
+
+// ---------------------------------------------------------------- Wallpaper
+
+@Composable
+private fun WallpaperSection(settings: LauncherSettings, onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit, first: FocusRequester) {
+    Heading("Wallpaper", "Scenes are drawn in layers so the clock sits behind the landscape.")
+    Row(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.px)) {
+        Scenes.all.forEachIndexed { i, scene ->
+            SceneThumb(scene, on = settings.wallpaper == scene.id, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier, onClick = { onUpdate { it.copy(wallpaper = scene.id) } })
+        }
+    }
+    Spacer(Modifier.height(24.px))
+    Spacer(Modifier.height(16.px))
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Weather effects", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Mono(if (settings.weatherActive) "Follows ${settings.place?.name}" else "Needs weather on", 20, color = Ink.Grey)
+        Spacer(Modifier.width(16.px))
+        Pill("On", on = settings.weatherEffects, onClick = { onUpdate { it.copy(weatherEffects = true) } })
+        Pill("Off", on = !settings.weatherEffects, onClick = { onUpdate { it.copy(weatherEffects = false) } })
+    }
+    Para("Rain, snow, fog, sun rays and stars follow the weather where you live. Your own photo comes in a later build.", size = 15)
+}
+
+@Composable
+private fun SceneThumb(scene: Scene, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(16.px)
+    Column(
+        modifier.width(216.px).clickable(interactionSource = source, indication = null, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(14.px),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(122.px)
+                .clip(shape)
+                .border(
+                    width = if (focused) 4.px else 2.px,
+                    color = when { focused -> Ink.Accent; on -> Ink.Paper; else -> Color.Transparent },
+                    shape = shape,
+                ),
+        ) {
+            CompositionLocalProvider(LocalUnit provides LocalUnit.current * 216f / 1920f) {
+                Wallpaper(scene, Modifier.fillMaxSize()) { BigClock("09:03") }
+            }
+        }
+        Mono(scene.label + if (on) " · In use" else "", 15, color = if (on) Ink.Paper else Ink.Grey, tracking = 1.5)
+    }
+}
+
+// ---------------------------------------------------------------- Clock
+
+@Composable
+private fun ClockSection(settings: LauncherSettings, onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit, first: FocusRequester) {
+    val now = rememberNow()
+    Heading("Clock", "Uses the TV's time zone.")
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Format", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Mono(formatTime(now, settings.clock24), 20, color = Ink.Grey)
+        Spacer(Modifier.width(16.px))
+        Pill("24 hour", modifier = Modifier.focusRequester(first), on = settings.clock24, onClick = { onUpdate { it.copy(clock24 = true) } })
+        Pill("12 hour", on = !settings.clock24, onClick = { onUpdate { it.copy(clock24 = false) } })
+    }
+}
+
+// ---------------------------------------------------------------- Weather
+
+private sealed interface Search {
+    data object Idle : Search
+    data object Loading : Search
+    data class Results(val places: List<PlaceResult>) : Search
+    data object Failed : Search
+}
+
+@Composable
+private fun WeatherSection(
+    settings: LauncherSettings,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onAsk: (String, String, (String) -> Unit) -> Unit,
+    onSearchPlaces: suspend (String) -> List<PlaceResult>,
+    onChoosePlace: (PlaceResult) -> Unit,
+    first: FocusRequester,
+) {
+    val scope = rememberCoroutineScope()
+    var search by remember { mutableStateOf<Search>(Search.Idle) }
+    val firstResult = remember { FocusRequester() }
+    LaunchedEffect(search) {
+        if ((search as? Search.Results)?.places?.isNotEmpty() == true) { withFrameNanos { }; runCatching { firstResult.requestFocus() } }
+    }
+    Heading("Weather", "Current conditions and today's high and low, from Open-Meteo. Refreshes every 30 minutes.")
+    SettingRow {
+        Sans("Location", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Mono(settings.place?.name ?: "Not set", 20, color = Ink.Grey)
+        Spacer(Modifier.width(16.px))
+        Pill("Change", modifier = Modifier.focusRequester(first), onClick = {
+            onAsk("Search for a town or city", "") { q ->
+                search = Search.Loading
+                scope.launch {
+                    search = runCatching { Search.Results(onSearchPlaces(q)) }.getOrDefault(Search.Failed)
+                }
+            }
+        })
+    }
+    when (val s = search) {
+        Search.Loading -> Para("Searching…", size = 15)
+        Search.Failed -> Para("Could not reach Open-Meteo. Check the TV's internet connection and try again.", color = Ink.Accent, size = 15)
+        is Search.Results -> if (s.places.isEmpty()) Para("No matches. Try another spelling.", size = 15) else {
+            Mono("Pick a place · Back to cancel", 16, color = Ink.Muted)
+            Spacer(Modifier.height(14.px))
+            s.places.forEachIndexed { i, place ->
+                ResultRow(
+                    text = place.longName,
+                    modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier,
+                    onClick = { onChoosePlace(place); search = Search.Idle },
+                )
+            }
+        }
+        Search.Idle -> Unit
+    }
+    if (search != Search.Idle) Spacer(Modifier.height(14.px))
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Units", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Pill("°C", on = !settings.fahrenheit, onClick = { onUpdate { it.copy(fahrenheit = false) } })
+        Pill("°F", on = settings.fahrenheit, onClick = { onUpdate { it.copy(fahrenheit = true) } })
+    }
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Show weather", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Pill("On", on = settings.showWeather, onClick = { onUpdate { it.copy(showWeather = true) } })
+        Pill("Off", on = !settings.showWeather, onClick = { onUpdate { it.copy(showWeather = false) } })
+    }
+}
+
+@Composable
+private fun ResultRow(text: String, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(24.px)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(68.px)
+            .clip(shape)
+            .background(if (focused) Ink.Paper else Color.Transparent)
+            .border(if (focused) 4.px else 1.px, if (focused) Ink.Accent else Ink.Line, shape)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 32.px),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Mono(text, 18, color = if (focused) Ink.Bg else Ink.Paper)
+    }
+    Spacer(Modifier.height(10.px))
+}
+
+// ---------------------------------------------------------------- Keep watching
+
+@Composable
+private fun KeepWatchingSection(granted: Boolean, onCheck: () -> Unit, first: FocusRequester) {
+    Heading("Keep watching", "Built from what apps report while they play. It needs media access, which you grant once.")
+    SettingRow {
+        Sans("Media access", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Box(Modifier.size(12.px).clip(CircleShape).background(if (granted) Ink.Paper else Ink.Accent))
+        Mono(if (granted) "Granted" else "Not granted", 20, color = Ink.Grey)
+        Spacer(Modifier.width(16.px))
+        Pill("Check again", modifier = Modifier.focusRequester(first), onClick = onCheck)
+    }
+    if (!granted) {
+        Para("1. On the TV: Settings › System › Developer options, turn on Wireless debugging.", color = Ink.Grey)
+        Spacer(Modifier.height(8.px))
+        Para("2. On a computer on the same Wi-Fi, pair and connect with adb, then run:", color = Ink.Grey)
+        Spacer(Modifier.height(8.px))
+        BasicText(
+            "adb shell cmd notification allow_listener ${app.ridge.launcher.media.MediaListener.COMPONENT}",
+            modifier = Modifier.clip(RoundedCornerShape(12.px)).background(Color(0x0FFFFFFF)).padding(horizontal = 16.px, vertical = 10.px),
+            style = TextStyle(fontFamily = SpaceMono, fontSize = 16.tx, color = Ink.Paper),
+        )
+        Spacer(Modifier.height(8.px))
+        Para("3. Come back here and press Check again.", color = Ink.Grey)
+    } else {
+        Para("Shows up as you watch. Each profile has its own history; whatever plays is saved to the active profile.", size = 15)
+    }
+}
+
+// ---------------------------------------------------------------- TV settings
+
+@Composable
+private fun TvSettingsSection(onOpen: () -> Unit, first: FocusRequester) {
+    Heading("TV settings", "The TV's own Android settings: network, display and sound, apps, accessibility, developer options and more.")
+    SettingRow {
+        Sans("Android TV settings", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Pill("Open", modifier = Modifier.focusRequester(first), onClick = onOpen)
+    }
+    Para("Press Back or Home to come back to Ridge.", size = 15)
+}

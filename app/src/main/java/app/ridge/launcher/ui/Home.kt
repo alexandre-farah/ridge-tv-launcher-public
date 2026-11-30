@@ -1,0 +1,608 @@
+@file:OptIn(ExperimentalComposeUiApi::class)
+
+package app.ridge.launcher.ui
+
+import androidx.activity.compose.BackHandler
+import android.graphics.BitmapFactory
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import app.ridge.launcher.data.Condition
+import app.ridge.launcher.data.HistoryItem
+import app.ridge.launcher.data.WeatherReading
+import app.ridge.launcher.data.Wmo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import app.ridge.launcher.R
+import app.ridge.launcher.data.LaunchableApp
+import app.ridge.launcher.data.LauncherSettings
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun rememberNow(): LocalDateTime {
+    val now by produceState(LocalDateTime.now()) {
+        while (true) {
+            value = LocalDateTime.now()
+            delay((60 - value.second).coerceAtLeast(1) * 1000L)
+        }
+    }
+    return now
+}
+
+fun formatTime(t: LocalDateTime, h24: Boolean): String =
+    t.format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "h:mm"))
+
+/** The big dot-matrix clock: Doto 900, 360 px, top 130 px, centred. Only the ridge's peaks touch the digits. */
+@Composable
+fun BigClock(text: String) {
+    BasicText(
+        text = text,
+        modifier = Modifier.fillMaxWidth().padding(top = 130.px),
+        style = TextStyle(
+            fontFamily = Doto,
+            fontWeight = FontWeight.Black,
+            fontSize = 360.tx,
+            lineHeight = 360.tx,
+            letterSpacing = (-5).tx,
+            color = Ink.Paper,
+            textAlign = TextAlign.Center,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        ),
+    )
+}
+
+@Composable
+fun HomeScreen(
+    settings: LauncherSettings,
+    dock: List<LaunchableApp>,
+    apps: List<LaunchableApp>,
+    weather: WeatherReading?,
+    history: List<HistoryItem>,
+    mediaAccess: Boolean,
+    previewSky: Condition?,
+    animate: Boolean,
+    resetKey: Int,
+    gearRequester: FocusRequester,
+    onLaunch: (String) -> Unit,
+    onResume: (HistoryItem) -> Unit,
+    onSwitchProfile: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    var selected by remember { mutableStateOf<String?>(null) }
+    var shelf by remember { mutableStateOf(false) }
+    val firstApp = remember { FocusRequester() }
+    val dockGroup = remember { FocusRequester() }
+    val firstCard = remember { FocusRequester() }
+    val now = rememberNow()
+
+    // Start (and come back to Home) with focus on the first dock app.
+    LaunchedEffect(resetKey, dock.isNotEmpty()) {
+        shelf = false
+        if (dock.isNotEmpty()) { withFrameNanos { }; runCatching { firstApp.requestFocus() } }
+    }
+    fun closeShelf() {
+        shelf = false
+        runCatching { dockGroup.requestFocus() }.onFailure { runCatching { firstApp.requestFocus() } }
+    }
+    BackHandler(enabled = shelf) { closeShelf() }
+
+    val progress by animateFloatAsState(
+        targetValue = if (shelf) 1f else 0f,
+        animationSpec = tween(420, easing = CubicBezierEasing(.2f, .7f, .2f, 1f)),
+        label = "shelf",
+    )
+    val lift = with(LocalDensity.current) { 480.px.toPx() }
+    val selectedApp = dock.firstOrNull { it.packageName == selected }
+    val music = remember(apps) { apps.filter { it.isMusic }.map { it.packageName }.toSet() }
+    val appsByPkg = remember(apps) { apps.associateBy { it.packageName } }
+    val cards = history
+        .filter { !it.finished }
+        .filter { if (selectedApp != null) it.packageName == selectedApp.packageName else it.packageName !in music }
+        .take(4)
+
+    // Weather on the wallpaper.
+    val condition = previewSky ?: weather?.takeIf { settings.weatherActive && settings.weatherEffects }
+        ?.let { Wmo.condition(it.code, it.isDay) }
+    val fx = remember { WeatherFx() }
+    var frame by remember { mutableLongStateOf(0L) }
+    val stillOnly = rememberAnimationsOff()
+    LaunchedEffect(condition, animate) {
+        if (condition == null) { frame = -1L; return@LaunchedEffect }
+        if (fx.condition != condition) fx.reset(condition)
+        if (!animate || stillOnly) { fx.step(0f); frame++; return@LaunchedEffect }
+        var last = 0L
+        while (true) {
+            withFrameNanos { t ->
+                val dt = if (last == 0L) 0f else ((t - last) / 1e9f).coerceAtMost(.05f)
+                last = t
+                fx.step(dt)
+                frame = t
+            }
+        }
+    }
+    val (sunColorTarget, sunAlphaTarget) = WeatherFx.sunLook(condition)
+    val sunColor by animateColorAsState(sunColorTarget, tween(1200), label = "sunColor")
+    val sunAlpha by animateFloatAsState(sunAlphaTarget, tween(1200), label = "sunAlpha")
+    val scene = Scenes.byId(settings.wallpaper)
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onPreviewKeyEvent { e ->
+                if (shelf && e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { closeShelf(); true } else false
+            },
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .wrapContentHeight(Alignment.Top, unbounded = true)
+                .requiredHeight(1560.px)
+                .graphicsLayer { translationY = -lift * progress },
+        ) {
+            Box(Modifier.fillMaxWidth().height(1080.px)) {
+                Wallpaper(
+                    scene = scene,
+                    modifier = Modifier.fillMaxSize(),
+                    sunColor = sunColor,
+                    sunAlpha = sunAlpha,
+                    skyFx = if (condition != null) ({ frame; fx.drawSky(this, scene.sun) }) else null,
+                    airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
+                ) {
+                    BigClock(formatTime(now, settings.clock24))
+                }
+                DotGrid()
+                Header(
+                    date = now.format(DateTimeFormatter.ofPattern("EEE d MMM")),
+                    place = settings.place?.name?.takeIf { settings.weatherActive },
+                    weatherLine = weather?.takeIf { settings.weatherActive }?.let { weatherLine(it, settings.fahrenheit) },
+                    settings = settings,
+                    gearRequester = gearRequester,
+                    onTopRowFocus = { selected = null },
+                    onSwitchProfile = onSwitchProfile,
+                    onOpenSettings = onOpenSettings,
+                )
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 836.px),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.px),
+                ) {
+                    Row(
+                        Modifier.focusRequester(dockGroup).focusRestorer().focusGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(40.px),
+                    ) {
+                        dock.forEachIndexed { i, app ->
+                            DockApp(
+                                app = app,
+                                modifier = if (i == 0) Modifier.focusRequester(firstApp) else Modifier,
+                                onFocus = { selected = app.packageName },
+                                onClick = { onLaunch(app.packageName) },
+                                onDown = {
+                                    shelf = true
+                                    if (cards.isNotEmpty()) runCatching { firstCard.requestFocus() }
+                                },
+                            )
+                        }
+                    }
+                    Hint(
+                        up = shelf,
+                        text = if (shelf) "Back to home" else "${shelfWord(selectedApp)} · ${selectedApp?.label ?: "all apps"}",
+                    )
+                }
+            }
+            Shelf(
+                modifier = Modifier.offset(y = 1080.px),
+                title = shelfWord(selectedApp),
+                scope = selectedApp?.let { "In ${it.label}" } ?: "All apps",
+                who = settings.activeProfile.name,
+                cards = cards,
+                appsByPkg = appsByPkg,
+                now = now,
+                clock24 = settings.clock24,
+                emptyText = when {
+                    !mediaAccess -> "Keep watching needs media access. Turn it on in Settings › Keep watching."
+                    selectedApp != null -> "Nothing from ${selectedApp.label} yet for ${settings.activeProfile.name}."
+                    else -> "Nothing here yet. What ${settings.activeProfile.name} plays will show up here."
+                },
+                firstCard = firstCard,
+                onResume = onResume,
+            )
+        }
+    }
+}
+
+fun weatherLine(w: WeatherReading, fahrenheit: Boolean): String {
+    fun d(c: Double) = (if (fahrenheit) c * 9 / 5 + 32 else c).roundToInt()
+    return "${d(w.temperature)}° ${Wmo.describe(w.code)} · H ${d(w.high)}° L ${d(w.low)}°"
+}
+
+/** True when the TV's "Remove animations" accessibility setting is on: draw one still frame instead. */
+@Composable
+fun rememberAnimationsOff(): Boolean {
+    val context = LocalContext.current
+    return remember {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}
+
+private fun shelfWord(app: LaunchableApp?) = if (app?.isMusic == true) "Keep listening" else "Keep watching"
+
+@Composable
+private fun Header(
+    date: String,
+    place: String?,
+    weatherLine: String?,
+    settings: LauncherSettings,
+    gearRequester: FocusRequester,
+    onTopRowFocus: () -> Unit,
+    onSwitchProfile: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 96.px, end = 96.px, top = 64.px),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
+            Mono(date, 22)
+            if (place != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.px)) {
+                    Box(Modifier.size(10.px).clip(CircleShape).background(Ink.Accent))
+                    Mono(place, 22)
+                }
+            }
+            if (weatherLine != null) Mono(weatherLine, 20, color = Ink.Grey)
+        }
+        Row(
+            Modifier.focusRestorer().focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(16.px),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (settings.profiles.size > 1) {
+                val shape = RoundedCornerShape(percent = 50)
+                Row(
+                    Modifier.clip(shape).background(Ink.PillGroup).border(1.px, Ink.PillLine, shape).padding(6.px),
+                    horizontalArrangement = Arrangement.spacedBy(6.px),
+                ) {
+                    settings.profiles.forEach { p ->
+                        ProfilePill(
+                            name = p.name,
+                            active = p.id == settings.activeProfileId,
+                            onFocus = onTopRowFocus,
+                            onClick = { onSwitchProfile(p.id) },
+                        )
+                    }
+                }
+            }
+            GearButton(Modifier.focusRequester(gearRequester), onFocus = onTopRowFocus, onClick = onOpenSettings)
+        }
+    }
+}
+
+@Composable
+private fun ProfilePill(name: String, active: Boolean, onFocus: () -> Unit, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    LaunchedEffect(focused) { if (focused) onFocus() }
+    val shape = RoundedCornerShape(percent = 50)
+    Row(
+        Modifier
+            .height(56.px)
+            .clip(shape)
+            .background(if (active) Ink.Paper else Color.Transparent)
+            .then(if (focused) Modifier.border(4.px, Ink.Accent, shape) else Modifier)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(start = 8.px, end = 24.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.px),
+    ) {
+        Box(
+            Modifier.size(40.px).clip(CircleShape).background(if (active) Ink.Bg else Color(0x1FFFFFFF)),
+            contentAlignment = Alignment.Center,
+        ) { Mono(name.take(1), 20, color = Ink.Paper, tracking = 0, bold = true) }
+        Mono(name, 20, color = if (active) Ink.Bg else Ink.Grey)
+    }
+}
+
+@Composable
+private fun GearButton(modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    LaunchedEffect(focused) { if (focused) onFocus() }
+    Box(
+        modifier
+            .size(70.px)
+            .clip(CircleShape)
+            .background(if (focused) Ink.Paper else Ink.PillGroup)
+            .border(if (focused) 4.px else 1.px, if (focused) Ink.Accent else Ink.PillLine, CircleShape)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painterResource(R.drawable.ic_gear),
+            contentDescription = "Settings",
+            modifier = Modifier.size(30.px),
+            colorFilter = ColorFilter.tint(if (focused) Ink.Bg else Ink.Paper),
+        )
+    }
+}
+
+/** A dock app: the app's real icon in the round mask. Focus = selected: scale 1.14, red ring, name shown. */
+@Composable
+private fun DockApp(
+    app: LaunchableApp,
+    modifier: Modifier,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+    onDown: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    LaunchedEffect(focused) { if (focused) onFocus() }
+    val scale by animateFloatAsState(if (focused) 1.14f else 1f, tween(160), label = "dockScale")
+    Column(
+        Modifier.width(128.px),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.px),
+    ) {
+        Box(
+            modifier
+                .size(112.px)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .border(if (focused) 6.px else 1.px, if (focused) Ink.Accent.copy(alpha = .9f) else Ink.Line, CircleShape)
+                .onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
+                }
+                .clickable(interactionSource = source, indication = null, onClick = onClick)
+                .padding(if (focused) 6.px else 1.px)
+                .clip(CircleShape)
+                .background(if (focused) Ink.Paper else Ink.Glass),
+        ) {
+            Image(app.icon, contentDescription = app.label, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Mono(
+            app.label,
+            15,
+            modifier = Modifier.wrapContentWidth(unbounded = true),
+            color = if (focused) Ink.Paper else Color.Transparent,
+            tracking = 1.5,
+        )
+    }
+}
+
+@Composable
+private fun Hint(up: Boolean, text: String) {
+    val shape = RoundedCornerShape(percent = 50)
+    Row(
+        Modifier
+            .padding(top = 8.px)
+            .height(48.px)
+            .clip(shape)
+            .border(1.px, Color(0x29FFFFFF), shape)
+            .padding(horizontal = 22.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.px),
+    ) {
+        Chevron(up, Modifier.size(18.px))
+        Mono(text, 17, color = Ink.Grey)
+    }
+}
+
+@Composable
+private fun Chevron(up: Boolean, modifier: Modifier) {
+    Canvas(modifier) {
+        val s = size.width / 24f
+        val p = Path().apply {
+            if (up) { moveTo(6 * s, 15 * s); lineTo(12 * s, 9 * s); lineTo(18 * s, 15 * s) }
+            else { moveTo(6 * s, 9 * s); lineTo(12 * s, 15 * s); lineTo(18 * s, 9 * s) }
+        }
+        drawPath(p, Ink.Accent, style = Stroke(width = 2.5f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** Keep watching: up to four cards from the active profile's history, newest first. */
+@Composable
+private fun Shelf(
+    modifier: Modifier,
+    title: String,
+    scope: String,
+    who: String,
+    cards: List<HistoryItem>,
+    appsByPkg: Map<String, LaunchableApp>,
+    now: LocalDateTime,
+    clock24: Boolean,
+    emptyText: String,
+    firstCard: FocusRequester,
+    onResume: (HistoryItem) -> Unit,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .height(480.px)
+            .background(Ink.Bg)
+            .padding(start = 96.px, end = 96.px, top = 40.px, bottom = 56.px),
+        verticalArrangement = Arrangement.spacedBy(28.px),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.px)) {
+            Mono(title, 26, bold = true)
+            Box(Modifier.clip(RoundedCornerShape(16.px)).background(Ink.Paper).padding(horizontal = 14.px, vertical = 6.px)) {
+                Mono(scope, 18, color = Ink.Bg)
+            }
+            Spacer(Modifier.weight(1f))
+            Mono("Watching as $who", 18, color = Ink.Muted)
+        }
+        if (cards.isEmpty()) {
+            val dash = with(LocalDensity.current) { 8.px.toPx() }
+            val stroke = with(LocalDensity.current) { 1.px.toPx().coerceAtLeast(1f) }
+            val radius = with(LocalDensity.current) { 20.px.toPx() }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(233.px)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = Color(0x33FFFFFF),
+                            cornerRadius = CornerRadius(radius),
+                            style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Mono(emptyText, 18, color = Ink.Muted)
+            }
+        } else {
+            Row(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(24.px)) {
+                cards.forEachIndexed { i, item ->
+                    HistoryCard(
+                        item = item,
+                        app = appsByPkg[item.packageName],
+                        meta = metaLine(item, now, clock24),
+                        modifier = if (i == 0) Modifier.focusRequester(firstCard) else Modifier,
+                        onClick = { onResume(item) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** "S4 E7 · 24 min left · ends 21:27", from what the app told us. */
+private fun metaLine(item: HistoryItem, now: LocalDateTime, clock24: Boolean): String {
+    val parts = mutableListOf<String>()
+    item.subtitle?.let { parts += it }
+    if (item.durationMs > 0) {
+        val leftMs = (item.durationMs - item.positionMs).coerceAtLeast(0)
+        val mins = (leftMs / 60_000).toInt()
+        parts += when {
+            item.positionMs < 30_000 -> "from the start"
+            mins >= 60 -> "${mins / 60} h ${mins % 60} min left"
+            else -> "${mins.coerceAtLeast(1)} min left"
+        }
+        if (item.positionMs >= 30_000) parts += "ends " + formatTime(now.plusSeconds(leftMs / 1000), clock24)
+    }
+    return parts.joinToString(" · ")
+}
+
+@Composable
+private fun HistoryCard(item: HistoryItem, app: LaunchableApp?, meta: String, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val art by produceState<ImageBitmap?>(null, item.artPath) {
+        value = item.artPath?.let { path ->
+            withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() }
+        }
+    }
+    val shape = RoundedCornerShape(20.px)
+    Column(
+        modifier.width(414.px).clickable(interactionSource = source, indication = null, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(14.px),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(233.px)
+                .clip(shape)
+                .background(Brush.linearGradient(listOf(Color(0xFF3B3B3D), Color(0xFF161617))))
+                .then(if (focused) Modifier.border(4.px, Ink.Paper, shape) else Modifier),
+        ) {
+            val a = art
+            if (a != null) {
+                Image(a, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                // Keeps the app name and progress bar readable on bright artwork.
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x55000000), Color.Transparent, Color(0x99000000)))))
+            } else if (app != null) {
+                Image(app.icon, null, Modifier.align(Alignment.Center).size(96.px).clip(CircleShape), contentScale = ContentScale.Crop)
+            }
+            Mono(app?.label ?: "", 14, Modifier.align(Alignment.TopEnd).padding(top = 18.px, end = 18.px), color = Color(0xBFFFFFFF), tracking = 1.5)
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(20.px)
+                    .fillMaxWidth()
+                    .height(4.px)
+                    .clip(RoundedCornerShape(2.px))
+                    .background(Color(0x33FFFFFF)),
+            ) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(item.progress).background(Ink.Accent))
+            }
+        }
+        Sans(item.title, 26)
+        Mono(meta, 16, Modifier.fillMaxWidth(), color = Ink.Muted, tracking = 1, ellipsis = true)
+    }
+}

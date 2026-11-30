@@ -1,0 +1,178 @@
+package app.ridge.launcher.media
+
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.service.notification.NotificationListenerService
+import android.util.Log
+import androidx.core.app.NotificationManagerCompat
+import app.ridge.launcher.data.HistoryItem
+import app.ridge.launcher.data.LauncherSettings
+import app.ridge.launcher.data.RidgeDatabase
+import app.ridge.launcher.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Builds Keep watching from media sessions. Android only lets a notification listener read other apps'
+ * sessions, so this is granted once over ADB:
+ * `adb shell cmd notification allow_listener app.ridge.launcher/app.ridge.launcher.media.MediaListener`
+ */
+class MediaListener : NotificationListenerService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val main = Handler(Looper.getMainLooper())
+    private val tracked = HashMap<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
+    @Volatile private var activeProfile = LauncherSettings.DEFAULT_PROFILE_ID
+    private var manager: MediaSessionManager? = null
+
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { list -> track(list.orEmpty()) }
+
+    /** While something plays, positions only change in our clock, so save them every 30 seconds. */
+    private val tick = object : Runnable {
+        override fun run() {
+            tracked.values.forEach { (c, _) -> if (c.playbackState?.state == PlaybackState.STATE_PLAYING) record(c) }
+            main.postDelayed(this, 30_000)
+        }
+    }
+
+    override fun onListenerConnected() {
+        scope.launch { SettingsRepository(applicationContext).settings.collect { activeProfile = it.activeProfileId } }
+        val m = getSystemService(MediaSessionManager::class.java)
+        manager = m
+        val me = ComponentName(this, MediaListener::class.java)
+        runCatching {
+            m.addOnActiveSessionsChangedListener(sessionsChanged, me, main)
+            track(m.getActiveSessions(me))
+        }.onFailure { Log.w(TAG, "Cannot read media sessions", it) }
+        main.postDelayed(tick, 30_000)
+    }
+
+    override fun onListenerDisconnected() {
+        main.removeCallbacks(tick)
+        runCatching { manager?.removeOnActiveSessionsChangedListener(sessionsChanged) }
+        tracked.values.forEach { (c, cb) -> c.unregisterCallback(cb) }
+        tracked.clear()
+    }
+
+    override fun onDestroy() {
+        onListenerDisconnected()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun track(controllers: List<MediaController>) {
+        val live = controllers.filter { it.packageName != packageName }
+        val tokens = live.map { it.sessionToken }.toSet()
+        tracked.keys.filter { it !in tokens }.forEach { token ->
+            tracked.remove(token)?.let { (c, cb) -> record(c); c.unregisterCallback(cb) }
+        }
+        live.filter { it.sessionToken !in tracked }.forEach { c ->
+            val cb = object : MediaController.Callback() {
+                override fun onMetadataChanged(metadata: MediaMetadata?) = record(c)
+                override fun onPlaybackStateChanged(state: PlaybackState?) = record(c)
+            }
+            c.registerCallback(cb, main)
+            tracked[c.sessionToken] = c to cb
+            record(c)
+        }
+    }
+
+    private fun record(c: MediaController) {
+        val meta = c.metadata ?: return
+        val state = c.playbackState ?: return
+        if (state.state !in RECORDED_STATES) return
+        val title = (meta.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val subtitle = listOf(
+            MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM,
+        ).firstNotNullOfOrNull { k -> meta.getString(k)?.trim()?.takeIf { it.isNotEmpty() && it != title } }
+        val duration = meta.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0)
+        val position = if (state.state == PlaybackState.STATE_PLAYING && state.lastPositionUpdateTime > 0) {
+            state.position + ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
+        } else state.position
+        val bitmap = listOf(MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            .firstNotNullOfOrNull { meta.getBitmap(it) }
+        val artUri = listOf(MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+            .firstNotNullOfOrNull { meta.getString(it)?.takeIf { s -> s.isNotBlank() } }
+        val pkg = c.packageName
+        val profile = activeProfile
+        c.sessionActivity?.let { Sessions.remember(pkg, title, it) }
+
+        scope.launch {
+            val dao = RidgeDatabase.get(applicationContext).history()
+            val existing = dao.find(profile, pkg, title)
+            val art = existing?.artPath?.takeIf { File(it).exists() } ?: saveArt(pkg, title, bitmap, artUri)
+            dao.upsert(
+                HistoryItem(
+                    profileId = profile,
+                    packageName = pkg,
+                    title = title,
+                    subtitle = subtitle,
+                    artPath = art,
+                    positionMs = position.coerceIn(0, if (duration > 0) duration else Long.MAX_VALUE),
+                    durationMs = duration,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    /** Saves artwork as a small JPEG we own, from the session's bitmap or its art URI. */
+    private fun saveArt(pkg: String, title: String, bitmap: Bitmap?, uri: String?): String? = runCatching {
+        val source = bitmap ?: uri?.let(::loadUri) ?: return null
+        val dir = File(filesDir, "art").apply { mkdirs() }
+        val file = File(dir, "${pkg}_${(title.hashCode().toLong() and 0xffffffffL)}.jpg")
+        val width = 640
+        val scaled = if (source.width > width) {
+            Bitmap.createScaledBitmap(source, width, (source.height * width.toFloat() / source.width).toInt().coerceAtLeast(1), true)
+        } else source
+        file.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        file.absolutePath
+    }.getOrNull()
+
+    private fun loadUri(uri: String): Bitmap? = runCatching {
+        val u = Uri.parse(uri)
+        when (u.scheme) {
+            "http", "https" -> (URL(uri).openConnection() as HttpURLConnection).run {
+                connectTimeout = 8000; readTimeout = 8000
+                try { inputStream.use(BitmapFactory::decodeStream) } finally { disconnect() }
+            }
+            else -> contentResolver.openInputStream(u)?.use(BitmapFactory::decodeStream)
+        }
+    }.getOrNull()
+
+    companion object {
+        private const val TAG = "RidgeMedia"
+        private val RECORDED_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_PAUSED, PlaybackState.STATE_BUFFERING)
+
+        fun isGranted(context: Context): Boolean =
+            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+        const val COMPONENT = "app.ridge.launcher/app.ridge.launcher.media.MediaListener"
+    }
+}
+
+/** The app's own "open what's playing" intent, kept while the process lives, so a card can resume exactly. */
+object Sessions {
+    private val intents = ConcurrentHashMap<String, PendingIntent>()
+    fun remember(pkg: String, title: String, intent: PendingIntent) { intents["$pkg/$title"] = intent }
+    fun intentFor(pkg: String, title: String): PendingIntent? = intents["$pkg/$title"]
+}

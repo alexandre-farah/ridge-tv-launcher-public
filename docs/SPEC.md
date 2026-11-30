@@ -96,11 +96,21 @@ Performance and comfort:
 - If the system's animator duration scale is 0 (Remove animations in accessibility settings), draw a single still frame instead.
 - Lightning stays soft (at most 20% white) and never faster than every 6 seconds.
 
-## What apps report (checked on a Google TV Streamer, 30 November 2026)
-- **Stremio:** publishes title, episode name and artwork while playing and paused, with position. Ridge records it.
-- **Netflix:** has a media session but published no metadata in our check. Expect no Netflix cards until proven otherwise.
-- Others (iPlayer, Disney+, ITVX, Channel 4, YouTube) not checked yet: play something in each and look at `adb shell dumpsys media_session`.
-- Resume opens the app's own "what is playing" screen while Ridge still holds it from the live session; otherwise it opens the app. No app has exposed a reusable deep link yet.
+## What apps report (tested on a Google TV Streamer, 30 November 2026)
+Read with `adb logcat -s RidgeMedia` on a debug build while each app plays.
+
+| App | Title | Episode | Artwork | Duration and position | Keep watching |
+|---|---|---|---|---|---|
+| Stremio | Show or film | Episode name ("Unholy Thoughts") | Yes | Yes | Works |
+| Disney+ | Show | "S1:E8 Forever" | Yes | Yes | Works |
+| YouTube | Video title | Channel name | Yes | Yes | Works |
+| BBC iPlayer | Show | "Series 1: Episode 1" | No (Ridge borrows the episode picture from TVmaze) | Yes | Works |
+| Prime Video | No: only "PrimeVideo" and an Amazon content id | No | No | Position only, duration -1 | Not possible from the session |
+| Netflix | Session but no metadata | No | No | No | Not possible |
+
+- Resume opens the app's own "what is playing" screen while Ridge still holds it from the live session; otherwise it opens the app.
+- **Up next:** when an episode is 95% watched, Ridge looks up the next aired episode on TVmaze (title only leaves the TV) and shows an "Up next" card with that episode's picture. For Stremio it opens the episode directly with `stremio:///detail/series/<imdb>/<imdb>:<season>:<episode>` (tested: lands on the episode's stream list). Other apps open at their home. Trakt can replace TVmaze later (see To do next).
+- Prime Video's content id (`amzn1.dv.gti...`) could in principle be turned into a title from Amazon's public pages, but that is fragile and not built.
 
 ## Data
 - Settings (DataStore): profiles (id, name), active profile id, dock (ordered package names), location (name, latitude, longitude), units, weather on/off, weather effects on/off, wallpaper (scene id or photo uri), clock format, first run done.
@@ -127,12 +137,21 @@ Only one launcher's watch should be on at a time (setting the line above replace
 ## To do next (in this order, agreed 30 November 2026)
 1. **Accent colour and clock font settings** (see Next ideas). The font must keep Doto's digit height so photo cut-outs still line up.
 2. **Unified icons in the Nothing style.** Mock up two or three treatments on the real dock first (monochrome on glass, dot-matrix, thin outline) and pick one.
-3. **Keep watching check.** Play something in iPlayer, Disney+ and Prime Video, then read `adb shell dumpsys media_session` and record which apps report title, artwork and position.
-4. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
+3. **Softer clock masks.** On some photos the crisp mask cuts too much of the digits; the earlier, more feathered edge kept the time easier to read. Options to try: a wider feather only where scenery meets sky, limiting how much of each digit row may be hidden, a faint glow or outline on the hidden part of the digits, or per-photo review of the worst cases.
+4. **Gemini button** (see Next ideas).
+5. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
+6. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
 
 ## Next ideas (from the household, 30 November 2026)
 - **Unified icons in the Nothing style.** Dock and app grid icons that look like one family (monochrome or dot-matrix treatment) instead of each app's own colours, with the real icon still recognisable. Decide: generated from the real icon (tint, outline, dot-matrix) or a curated icon pack.
 - **Clock font choice.** Doto does not suit every wallpaper. Settings, Clock gets a few fonts that read well large (for example a clean sans, a thin display face and a monospaced one), shown live.
+- **Trakt.tv as the household library.** The household already scrobbles Stremio to Trakt. Idea: sign in once per profile with Trakt's device code flow (the TV shows a short code; you enter it at trakt.tv/activate on a phone), then use Trakt for:
+  - *Up next* from Trakt's own progress (`/sync/playback` for paused items, `/users/me/watched/shows` plus `/shows/{id}/progress/watched` for the next episode), replacing the TVmaze lookups for anyone signed in. TVmaze stays as the fallback for profiles without Trakt.
+  - *History from before Ridge*: everything Stremio scrobbled shows up straight away, not only what Ridge saw.
+  - *Watchlist* as an optional shelf row ("Watchlist") with posters, opening the show in the app that has it where known (Stremio by IMDb id).
+  - *Scrobbling* what Ridge records from other apps (Disney+, iPlayer, YouTube) back to Trakt, optional and off by default, so Trakt becomes the one library across apps.
+  Artwork comes from TMDB ids that Trakt returns (needs a free TMDB key) or stays with the apps' own art. Needs a Trakt API app (client id and secret) registered for Ridge; tokens stored per profile in DataStore and refreshed. Privacy: nothing leaves the TV for a profile until it signs in.
+- **Gemini button.** An optional round button (on the dock or next to the gear, chosen in Settings) that opens the TV's assistant, as on the stock Google TV home: Gemini where the TV has it, otherwise Google Assistant. Likely route: the standard assist intent (`Intent.ACTION_ASSIST` / `ACTION_VOICE_COMMAND`), which the system routes to the TV's assistant (on this TV, `com.google.android.katniss`). Check on the Google TV Streamer which one opens Gemini and whether it listens straight away like the remote's mic button. Draw it in Ridge's own icon style; no hand-drawn Google logo.
 - **Accent colour choice.** The red ring around focused icons, the gear and other accents becomes a setting with a small set of colours that work on dark wallpapers.
 
 ## Out of scope for v1

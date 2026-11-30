@@ -1,0 +1,129 @@
+package app.ridge.launcher.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.LocalDate
+
+/** The episode after one the profile finished, shown as an "Up next" card. */
+data class UpNextItem(
+    val packageName: String,
+    val show: String,
+    val season: Int,
+    val number: Int,
+    val episodeName: String,
+    val artPath: String?,
+    val imdbId: String?,
+    /** When the finished episode was last seen, so the card sorts with the rest of the shelf. */
+    val updatedAt: Long,
+) {
+    val label: String get() = "S$season E$number" + if (episodeName.isNotBlank()) " · $episodeName" else ""
+}
+
+/**
+ * Finds the next episode with TVmaze (free, no key). Only the show's title leaves the TV.
+ * Show data is cached for 12 hours in filesDir/upnext so the shelf doesn't refetch on every look.
+ */
+object UpNext {
+    private const val CACHE_MS = 12 * 60 * 60 * 1000L
+    /** "S1:E8", "S4 E7", "S3E5", "Series 1: Episode 1", "Season 2, Episode 3". */
+    private val SE = Regex("""(?:Series|Season|S)\s*(\d{1,2})\s*[:·.,\-]?\s*(?:Episode|Ep|E)\s*(\d{1,3})""", RegexOption.IGNORE_CASE)
+
+    private data class Episode(val id: Long, val season: Int, val number: Int, val name: String, val airdate: String?, val image: String?)
+    private data class Show(val name: String, val imdb: String?, val image: String?, val episodes: List<Episode>)
+
+    /** Blocking; call off the main thread. Null when there's no aired next episode or the show can't be placed. */
+    fun next(context: Context, item: HistoryItem): UpNextItem? = runCatching {
+        val show = show(context, item.title) ?: return null
+        val sub = item.subtitle.orEmpty()
+        val index = SE.find(sub)?.let { m ->
+            val s = m.groupValues[1].toInt(); val e = m.groupValues[2].toInt()
+            show.episodes.indexOfFirst { it.season == s && it.number == e }
+        } ?: show.episodes.indexOfFirst { sub.isNotBlank() && (it.name.equals(sub, true) || sub.contains(it.name, true) && it.name.length > 3) }
+        if (index < 0 || index + 1 >= show.episodes.size) return null
+        val next = show.episodes[index + 1]
+        val aired = next.airdate?.let { runCatching { !LocalDate.parse(it).isAfter(LocalDate.now()) }.getOrDefault(false) } ?: false
+        if (!aired) return null
+        UpNextItem(
+            packageName = item.packageName,
+            show = item.title,
+            season = next.season,
+            number = next.number,
+            episodeName = next.name,
+            artPath = (next.image ?: show.image)?.let { saveImage(context, "ep${next.id}", it) },
+            imdbId = show.imdb,
+            updatedAt = item.updatedAt,
+        )
+    }.getOrNull()
+
+    /**
+     * A picture for an episode the app sent without artwork. Only when the subtitle names an episode
+     * ("Series 1: Episode 1"), so a YouTube video never borrows a random show's picture.
+     */
+    fun episodeArt(context: Context, item: HistoryItem): String? = runCatching {
+        val m = SE.find(item.subtitle.orEmpty()) ?: return null
+        val show = show(context, item.title) ?: return null
+        val s = m.groupValues[1].toInt(); val e = m.groupValues[2].toInt()
+        val ep = show.episodes.firstOrNull { it.season == s && it.number == e }
+        val url = ep?.image ?: show.image ?: return null
+        saveImage(context, ep?.let { "ep${it.id}" } ?: "show${item.title.lowercase().hashCode()}", url)
+    }.getOrNull()
+
+    private fun show(context: Context, title: String): Show? {
+        val dir = File(context.filesDir, "upnext").apply { mkdirs() }
+        val file = File(dir, "${title.lowercase().hashCode().toLong() and 0xffffffffL}.json")
+        val json = if (file.exists() && System.currentTimeMillis() - file.lastModified() < CACHE_MS) {
+            file.readText()
+        } else {
+            val q = URLEncoder.encode(title, "UTF-8")
+            val text = get("https://api.tvmaze.com/singlesearch/shows?q=$q&embed=episodes") ?: return null
+            file.writeText(text)
+            text
+        }
+        val o = JSONObject(json)
+        val eps = o.optJSONObject("_embedded")?.optJSONArray("episodes") ?: JSONArray()
+        return Show(
+            name = o.optString("name"),
+            imdb = o.optJSONObject("externals")?.optString("imdb")?.takeIf { it.startsWith("tt") },
+            image = o.optJSONObject("image")?.optString("original")?.takeIf { it.startsWith("http") },
+            episodes = (0 until eps.length()).map { i ->
+                eps.getJSONObject(i).let {
+                    Episode(
+                        id = it.optLong("id"),
+                        season = it.optInt("season"),
+                        number = it.optInt("number"),
+                        name = it.optString("name"),
+                        airdate = it.optString("airdate").takeIf { d -> d.isNotBlank() },
+                        image = it.optJSONObject("image")?.optString("original")?.takeIf { u -> u.startsWith("http") },
+                    )
+                }
+            }.filter { it.number > 0 },
+        )
+    }
+
+    private fun get(url: String): String? {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        return try {
+            if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null
+        } finally { c.disconnect() }
+    }
+
+    private fun saveImage(context: Context, key: String, url: String): String? = runCatching {
+        val dir = File(context.filesDir, "art").apply { mkdirs() }
+        val file = File(dir, "upnext_$key.jpg")
+        if (file.exists()) return file.absolutePath
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        val bmp = try { c.inputStream.use(BitmapFactory::decodeStream) } finally { c.disconnect() } ?: return null
+        val scaled = if (bmp.width > 640) Bitmap.createScaledBitmap(bmp, 640, bmp.height * 640 / bmp.width, true) else bmp
+        file.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        file.absolutePath
+    }.getOrNull()
+}

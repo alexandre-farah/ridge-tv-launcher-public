@@ -30,6 +30,8 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
     val weather by vm.weather.collectAsStateWithLifecycle()
     val history by vm.historyItems.collectAsStateWithLifecycle()
     val mediaAccess by vm.mediaAccess.collectAsStateWithLifecycle()
+    val upNext by vm.upNext.collectAsStateWithLifecycle()
+    val artFallback by vm.artFallback.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
     var request by remember { mutableStateOf<TextRequest?>(null) }
     var settingsWasOpen by remember { mutableStateOf(false) }
@@ -68,6 +70,9 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
                 gearRequester = gear,
                 onLaunch = vm::launch,
                 onResume = vm::resume,
+                upNext = upNext,
+                artFallback = artFallback,
+                onOpenUpNext = vm::openUpNext,
                 onSwitchProfile = { id -> vm.update { it.copy(activeProfileId = id) } },
                 onOpenSettings = { showSettings = true },
             )

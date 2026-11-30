@@ -96,8 +96,14 @@ class MediaListener : NotificationListenerService() {
     }
 
     private fun record(c: MediaController) {
-        val meta = c.metadata ?: return
-        val state = c.playbackState ?: return
+        val meta = c.metadata
+        val state = c.playbackState
+        if (app.ridge.launcher.BuildConfig.DEBUG) {
+            // Debug builds: what each app publishes, for checking Keep watching per app (adb logcat -s RidgeMedia).
+            val text = meta?.keySet()?.joinToString { k -> "$k=" + (runCatching { meta.getString(k) }.getOrNull() ?: runCatching { meta.getLong(k).toString() }.getOrNull() ?: "?") }
+            Log.i(TAG, "session ${c.packageName} state=${state?.state} pos=${state?.position} meta=[$text]")
+        }
+        if (meta == null || state == null) return
         if (state.state !in RECORDED_STATES) return
         val title = (meta.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))?.trim()?.takeIf { it.isNotEmpty() } ?: return

@@ -15,6 +15,9 @@ import app.ridge.launcher.data.OpenMeteo
 import app.ridge.launcher.data.PlaceResult
 import app.ridge.launcher.data.RidgeDatabase
 import app.ridge.launcher.data.SettingsRepository
+import app.ridge.launcher.data.UpNext
+import app.ridge.launcher.data.UpNextItem
+import kotlinx.coroutines.flow.collectLatest
 import app.ridge.launcher.data.WeatherReading
 import app.ridge.launcher.media.MediaListener
 import app.ridge.launcher.media.Sessions
@@ -57,7 +60,26 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { history.observe(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val _upNext = MutableStateFlow<List<UpNextItem>>(emptyList())
+    /** The next episode of anything the active profile finished in the last 30 days (TVmaze). */
+    val upNext: StateFlow<List<UpNextItem>> = _upNext.asStateFlow()
+
+    private val _artFallback = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Episode pictures for history items whose app sent none (iPlayer), by title. */
+    val artFallback: StateFlow<Map<String, String>> = _artFallback.asStateFlow()
+
     init {
+        viewModelScope.launch {
+            historyItems.collectLatest { items ->
+                withContext(Dispatchers.IO) {
+                    val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+                    val finished = items.filter { it.finished && it.updatedAt > cutoff }.distinctBy { it.title }.take(6)
+                    _upNext.value = finished.mapNotNull { UpNext.next(getApplication(), it) }
+                    val missing = items.filter { !it.finished && it.artPath == null }.distinctBy { it.title }.take(8)
+                    _artFallback.value = missing.mapNotNull { i -> UpNext.episodeArt(getApplication(), i)?.let { i.title to it } }.toMap()
+                }
+            }
+        }
         // Weather: show the last reading at once, then refresh for the chosen place every 30 minutes.
         viewModelScope.launch {
             repo.lastWeather.first()?.let { _weather.value = WeatherReading.fromJson(it) }
@@ -117,6 +139,20 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             } else intent.send()
         }.isSuccess
         if (!sent) launch(item.packageName)
+    }
+
+    /**
+     * Open an Up next card: Stremio straight to the episode by IMDb id when it accepts the link,
+     * otherwise the app itself.
+     */
+    fun openUpNext(item: UpNextItem) {
+        val app = getApplication<Application>()
+        if (item.packageName == "com.stremio.one" && item.imdbId != null) {
+            val uri = android.net.Uri.parse("stremio:///detail/series/${item.imdbId}/${item.imdbId}:${item.season}:${item.number}")
+            val intent = Intent(Intent.ACTION_VIEW, uri).setPackage(item.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { app.startActivity(intent) }.isSuccess) return
+        }
+        launch(item.packageName)
     }
 
     /** The TV's own Android settings, for anything Ridge doesn't cover. */

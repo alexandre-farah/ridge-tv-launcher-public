@@ -16,6 +16,7 @@ import app.ridge.launcher.data.DaySlot
 import app.ridge.launcher.data.Photo
 import app.ridge.launcher.data.Photos
 import app.ridge.launcher.data.HistoryItem
+import app.ridge.launcher.data.UpNextItem
 import app.ridge.launcher.data.WeatherReading
 import app.ridge.launcher.data.Wmo
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -148,6 +151,9 @@ fun HomeScreen(
     gearRequester: FocusRequester,
     onLaunch: (String) -> Unit,
     onResume: (HistoryItem) -> Unit,
+    upNext: List<UpNextItem>,
+    artFallback: Map<String, String>,
+    onOpenUpNext: (UpNextItem) -> Unit,
     onSwitchProfile: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -178,10 +184,34 @@ fun HomeScreen(
     val selectedApp = dock.firstOrNull { it.packageName == selected }
     val music = remember(apps) { apps.filter { it.isMusic }.map { it.packageName }.toSet() }
     val appsByPkg = remember(apps) { apps.associateBy { it.packageName } }
-    val cards = history
-        .filter { !it.finished }
-        .filter { if (selectedApp != null) it.packageName == selectedApp.packageName else it.packageName !in music }
-        .take(4)
+    val shows = { pkg: String -> if (selectedApp != null) pkg == selectedApp.packageName else pkg !in music }
+    val cards = (
+        history.filter { !it.finished && shows(it.packageName) }.map { item ->
+            ShelfCard(
+                key = "h/${item.packageName}/${item.title}",
+                packageName = item.packageName,
+                title = item.title,
+                meta = metaLine(item, now, settings.clock24),
+                artPath = item.artPath ?: artFallback[item.title],
+                progress = item.progress,
+                badge = null,
+                updatedAt = item.updatedAt,
+                open = { onResume(item) },
+            )
+        } + upNext.filter { shows(it.packageName) }.map { next ->
+            ShelfCard(
+                key = "u/${next.packageName}/${next.show}",
+                packageName = next.packageName,
+                title = next.show,
+                meta = next.label,
+                artPath = next.artPath,
+                progress = 0f,
+                badge = "Up next",
+                updatedAt = next.updatedAt,
+                open = { onOpenUpNext(next) },
+            )
+        }
+    ).sortedByDescending { it.updatedAt }.take(8)
 
     // Weather on the wallpaper.
     val condition = previewSky ?: weather?.takeIf { settings.weatherActive && settings.weatherEffects }
@@ -299,15 +329,12 @@ fun HomeScreen(
                 who = settings.activeProfile.name,
                 cards = cards,
                 appsByPkg = appsByPkg,
-                now = now,
-                clock24 = settings.clock24,
                 emptyText = when {
                     !mediaAccess -> "Keep watching needs media access. Turn it on in Settings › Keep watching."
                     selectedApp != null -> "Nothing from ${selectedApp.label} yet for ${settings.activeProfile.name}."
                     else -> "Nothing here yet. What ${settings.activeProfile.name} plays will show up here."
                 },
                 firstCard = firstCard,
-                onResume = onResume,
             )
         }
     }
@@ -514,20 +541,17 @@ private fun Chevron(up: Boolean, modifier: Modifier) {
     }
 }
 
-/** Keep watching: up to four cards from the active profile's history, newest first. */
+/** Keep watching: up to 8 cards, four on screen, scrolling sideways with focus from the active profile's history, newest first. */
 @Composable
 private fun Shelf(
     modifier: Modifier,
     title: String,
     scope: String,
     who: String,
-    cards: List<HistoryItem>,
+    cards: List<ShelfCard>,
     appsByPkg: Map<String, LaunchableApp>,
-    now: LocalDateTime,
-    clock24: Boolean,
     emptyText: String,
     firstCard: FocusRequester,
-    onResume: (HistoryItem) -> Unit,
 ) {
     Column(
         modifier
@@ -565,14 +589,16 @@ private fun Shelf(
                 Mono(emptyText, 18, color = Ink.Muted)
             }
         } else {
-            Row(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(24.px)) {
-                cards.forEachIndexed { i, item ->
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusRestorer().focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(24.px),
+            ) {
+                cards.forEachIndexed { i, card ->
                     HistoryCard(
-                        item = item,
-                        app = appsByPkg[item.packageName],
-                        meta = metaLine(item, now, clock24),
+                        card = card,
+                        app = appsByPkg[card.packageName],
                         modifier = if (i == 0) Modifier.focusRequester(firstCard) else Modifier,
-                        onClick = { onResume(item) },
+                        onClick = card.open,
                     )
                 }
             }
@@ -598,11 +624,11 @@ private fun metaLine(item: HistoryItem, now: LocalDateTime, clock24: Boolean): S
 }
 
 @Composable
-private fun HistoryCard(item: HistoryItem, app: LaunchableApp?, meta: String, modifier: Modifier, onClick: () -> Unit) {
+private fun HistoryCard(card: ShelfCard, app: LaunchableApp?, modifier: Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val art by produceState<ImageBitmap?>(null, item.artPath) {
-        value = item.artPath?.let { path ->
+    val art by produceState<ImageBitmap?>(null, card.artPath) {
+        value = card.artPath?.let { path ->
             withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() }
         }
     }
@@ -628,6 +654,16 @@ private fun HistoryCard(item: HistoryItem, app: LaunchableApp?, meta: String, mo
                 Image(app.icon, null, Modifier.align(Alignment.Center).size(96.px).clip(CircleShape), contentScale = ContentScale.Crop)
             }
             Mono(app?.label ?: "", 14, Modifier.align(Alignment.TopEnd).padding(top = 18.px, end = 18.px), color = Color(0xBFFFFFFF), tracking = 1.5)
+            card.badge?.let { badge ->
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 18.px, start = 18.px)
+                        .clip(RoundedCornerShape(14.px))
+                        .background(Ink.Accent)
+                        .padding(horizontal = 12.px, vertical = 5.px),
+                ) { Mono(badge, 14, color = Ink.Bg, tracking = 1.5, bold = true) }
+            }
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
@@ -637,10 +673,23 @@ private fun HistoryCard(item: HistoryItem, app: LaunchableApp?, meta: String, mo
                     .clip(RoundedCornerShape(2.px))
                     .background(Color(0x33FFFFFF)),
             ) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(item.progress).background(Ink.Accent))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(card.progress).background(Ink.Accent))
             }
         }
-        Sans(item.title, 26)
-        Mono(meta, 16, Modifier.fillMaxWidth(), color = Ink.Muted, tracking = 1, ellipsis = true)
+        Sans(card.title, 26)
+        Mono(card.meta, 16, Modifier.fillMaxWidth(), color = Ink.Muted, tracking = 1, ellipsis = true)
     }
 }
+
+/** One card on the Keep watching shelf: something part-watched, or the next episode of something finished. */
+class ShelfCard(
+    val key: String,
+    val packageName: String,
+    val title: String,
+    val meta: String,
+    val artPath: String?,
+    val progress: Float,
+    val badge: String?,
+    val updatedAt: Long,
+    val open: () -> Unit,
+)

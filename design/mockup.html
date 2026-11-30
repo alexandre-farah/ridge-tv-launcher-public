@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Couch launcher mockup</title>
+<title>Ridge mockup</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap">
 <style>
@@ -21,7 +21,7 @@
   #home[data-sun="hide"] .sun { opacity:0; }
   #home[data-sun="moon"] .sun { fill:#F2F2F0; }
   .scrim { position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,.15) 35%,rgba(0,0,0,.15) 60%,rgba(0,0,0,.75) 100%); }
-  .clock { position:absolute; left:0; right:0; top:110px; text-align:center; font-family:Doto,'Space Mono',monospace; font-weight:900; font-size:440px; line-height:1; letter-spacing:-6px; }
+  .clock { position:absolute; left:0; right:0; top:130px; text-align:center; font-family:Doto,'Space Mono',monospace; font-weight:900; font-size:360px; line-height:1; letter-spacing:-5px; }
   .dots { position:absolute; inset:0; background-image:radial-gradient(rgba(255,255,255,.07) 1.2px,transparent 1.4px); background-size:22px 22px; pointer-events:none; }
   .mono { font-family:'Space Mono',monospace; text-transform:uppercase; letter-spacing:2px; }
   header { position:absolute; left:96px; right:96px; top:64px; display:flex; justify-content:space-between; align-items:flex-start; }
@@ -225,7 +225,7 @@ const DEFAULTS = {
   loc:{ name:'Lisbon, Portugal', lat:38.7223, lon:-9.1393 }, units:'c', weather:true,
   wx:{ t:8, text:'Light rain', hi:10, lo:5, code:61, day:1 }, wall:'mountains', h24:true, access:true, fx:true
 };
-const KEY = 'couch-launcher-mockup';
+const KEY = 'ridge-mockup';
 const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v) return Object.assign(fresh(), v); } catch (e) {} return fresh(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(C)); } catch (e) {} }

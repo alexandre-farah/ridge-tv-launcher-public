@@ -1,4 +1,4 @@
-# Couch launcher: spec
+# Ridge: spec
 
 A minimal home screen for Google TV / Android TV that any household can set up. Out of the box there is one profile called Home; users rename it and add more in Settings. The location, dock and wallpaper in the mockup are only sample values.
 
@@ -53,6 +53,9 @@ Sections:
 4. **Wallpaper.** A row of thumbnails, each showing the scene with the clock in place: Mountains, Dunes, Skyline, Sea, Your photo. OK applies one; the one in use has an off-white outline and "· IN USE" after its name. Below: Weather effects on or off (on by default; needs weather on).
 5. **Clock.** 24 hour or 12 hour (12 hour shows no AM/PM, like 9:03). The time zone is always the TV's own.
 6. **Keep watching.** Media access status (GRANTED, or NOT GRANTED with a red dot) and a CHECK AGAIN button. When not granted, show the steps to grant it (see Open questions).
+7. **TV settings.** Opens the TV's own Android settings (network, display, apps, accessibility, developer options) for anything Ridge does not cover. OK on the section name opens it too. Back or Home returns to Ridge.
+
+Section order: Profiles, Dock, Weather, Wallpaper (with the Weather effects switch), Clock, Keep watching, TV settings.
 
 ### First run
 On first launch, walk through four steps, each skippable and each the same screen as its settings section, with NEXT and SKIP: name your profiles, set your location, pick your dock apps, grant Keep watching access. Defaults if skipped: the single "Home" profile, weather off, a dock of the first few installed video apps, the Mountains wallpaper, 24 hour clock. (Not in the mockup yet.)
@@ -84,11 +87,28 @@ Performance and comfort:
 - If the system's animator duration scale is 0 (Remove animations in accessibility settings), draw a single still frame instead.
 - Lightning stays soft (at most 20% white) and never faster than every 6 seconds.
 
+## What apps report (checked on a Google TV Streamer, 30 November 2026)
+- **Stremio:** publishes title, episode name and artwork while playing and paused, with position. Ridge records it.
+- **Netflix:** has a media session but published no metadata in our check. Expect no Netflix cards until proven otherwise.
+- Others (iPlayer, Disney+, ITVX, Channel 4, YouTube) not checked yet: play something in each and look at `adb shell dumpsys media_session`.
+- Resume opens the app's own "what is playing" screen while Ridge still holds it from the live session; otherwise it opens the app. No app has exposed a reusable deep link yet.
+
 ## Data
 - Settings (DataStore): profiles (id, name), active profile id, dock (ordered package names), location (name, latitude, longitude), units, weather on/off, weather effects on/off, wallpaper (scene id or photo uri), clock format, first run done.
 - History item (Room): profile id, package, title, subtitle, artwork uri, position ms, duration ms, deep link (nullable), updatedAt, isNewEpisode. Deleted with its profile.
 - "Ends at" = now + (duration - position).
 - Weather: Open-Meteo forecast (current temperature, weather code and is_day, daily high and low) for the chosen location, refreshed every 30 minutes; keep the last reading if a refresh fails. Location search: Open-Meteo geocoding. Neither needs a key.
+
+## Home button
+Google TV sends the remote's Home button to its own home screen whatever app holds the Home role. Ridge has a tiny accessibility service, `HomeWatch`, that notices Google's home window opening (package and class name only, no screen content) and brings Ridge to the front, with the dock focused. It is switched on once over ADB, together with the Home role:
+
+```
+adb shell settings put secure enabled_accessibility_services app.ridge.launcher/app.ridge.launcher.home.HomeWatch
+adb shell settings put secure accessibility_enabled 1
+adb shell cmd role add-role-holder android.app.role.HOME app.ridge.launcher
+```
+
+Only one launcher's watch should be on at a time (setting the line above replaces any other). `tools/tv.ps1 restore` puts back whatever the snapshot recorded. Google's home stays installed and enabled: never disable it, the TV needs it to start. Checked on a Google TV Streamer (Android 14), 30 November 2026: Home from Stremio and YouTube lands on Ridge in under a second.
 
 ## Open questions
 - **Media access without ADB.** On many Google TV builds the notification access screen is not reachable from Settings, so granting it may need ADB, which is too much to ask of most people. Check on a real Google TV whose settings expose it, and whether opening `Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS` from our app works. Until then, the settings page shows the ADB steps.

@@ -64,6 +64,15 @@ On first launch, walk through four steps, each skippable and each the same scree
 - **Scenes** are built from layers: a sky gradient, a back layer (with the red sun), the clock, then front layers that cover the bottom of the digits. They're vector, so they scale to any resolution. Exact shapes and colours are in `design/mockup.html`.
 - **Your photo** fills the screen (cover crop) with the clock in front of it, plus a dark scrim at the top and bottom so the text and dock stay readable. There's no depth effect.
 
+## Photos wallpaper
+Settings, Wallpaper, Photos: a photo that suits the time of day and the live weather, from 61 bundled Wikimedia Commons photos (credits in `docs/PHOTO-CREDITS.md`).
+- Files are named `<time>-<weather>-<n>.jpg`. Times: dawn, day, sunset, night. Weather: clear, cloudy, fog, haze, dust, rain.
+- Time of day comes from today's sunrise and sunset at the chosen place: dawn is 45 minutes before to 75 minutes after sunrise, sunset is 75 minutes before to 45 minutes after sunset. Without a forecast: dawn 6 to 8, day 8 to 16, sunset 16 to 18, night otherwise.
+- Weather, best match first: clear: clear, haze, dust. Some cloud: cloudy, clear. Overcast: cloudy. Fog: fog, haze, cloudy. Drizzle, rain and storms: rain, cloudy. Snow: cloudy, fog. If nothing in that time of day matches, any photo from that time of day.
+- The photo changes every 30 minutes among the matches (the same pick for the whole half hour), and whenever the time of day or weather changes, with a 1.5 second cross-fade.
+- The sky effects are skipped (the photo is the sky); rain, snow, mist and lightning still fall in front. The clock sits in front of the photo with a soft shadow and the top and bottom scrim.
+- Settings shows "Now showing: title, by author (licence, Wikimedia Commons)".
+
 ## Weather effects
 The wallpaper mirrors the weather at the chosen location, using the same Open-Meteo reading as the weather line (`weather_code` and `is_day`, refreshed every 30 minutes). Changes cross-fade over about a second. Effects need weather on; turning them off leaves the plain scene.
 

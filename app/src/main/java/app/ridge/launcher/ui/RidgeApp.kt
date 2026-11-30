@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +26,7 @@ import kotlin.math.min
  * which closes whatever is open and returns to the dock. [previewSky] forces a weather effect (debug builds).
  */
 @Composable
-fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
+fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, debugStyle: Map<String, String> = emptyMap()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val apps by vm.apps.collectAsStateWithLifecycle()
     val weather by vm.weather.collectAsStateWithLifecycle()
@@ -52,10 +54,18 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Bg)) {
         val unit = min(maxWidth.value / 1920f, maxHeight.value / 1080f)
         CompositionLocalProvider(LocalUnit provides unit) {
-            val s = settings ?: return@CompositionLocalProvider
+            val saved = settings ?: return@CompositionLocalProvider
+            // Debug builds can force a style for screenshots (see HomeActivity); otherwise the saved settings.
+            val s = saved.copy(
+                clockFont = debugStyle["font"] ?: saved.clockFont,
+                iconStyle = debugStyle["icons"] ?: saved.iconStyle,
+                accent = debugStyle["accent"]?.toLongOrNull(16) ?: saved.accent,
+            )
+            SideEffect { Ink.accentState.value = Color(s.accent) }
             val dock = LauncherViewModel.dockApps(s, apps)
             val now = rememberNow()
             val photo = rememberCurrentPhoto(s, weather, previewSky, now)
+            CompositionLocalProvider(LocalIconStyle provides s.iconStyle) {
             HomeScreen(
                 settings = s,
                 dock = dock,
@@ -96,6 +106,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
                 )
             }
             request?.let { TextEntryDialog(it, onDismiss = { request = null }) }
+            }
         }
     }
 }

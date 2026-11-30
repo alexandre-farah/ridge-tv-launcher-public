@@ -117,16 +117,18 @@ fun formatTime(t: LocalDateTime, h24: Boolean): String =
 
 /** The big dot-matrix clock: Doto 900, 360 px, top 130 px, centred. Only the ridge's peaks touch the digits. */
 @Composable
-fun BigClock(text: String, shadow: Boolean = false, top: Int = 130, size: Int = 360) {
+fun BigClock(text: String, shadow: Boolean = false, top: Int = 130, size: Int = 360, font: String = "dot") {
+    val face = clockFace(font)
+    val k = size / 360f
     BasicText(
         text = text,
-        modifier = Modifier.fillMaxWidth().padding(top = top.px),
+        modifier = Modifier.fillMaxWidth().padding(top = (top + face.dy * k).px),
         style = TextStyle(
-            fontFamily = Doto,
-            fontWeight = FontWeight.Black,
-            fontSize = size.tx,
-            lineHeight = size.tx,
-            letterSpacing = (-5f * size / 360).tx,
+            fontFamily = face.family,
+            fontWeight = face.weight,
+            fontSize = (size * face.scale).tx,
+            lineHeight = (size * face.scale).tx,
+            letterSpacing = (face.spacing * k).tx,
             color = Ink.Paper,
             shadow = if (shadow) Shadow(Color(0x8C000000), Offset(0f, 4f), blurRadius = 28f) else null,
             textAlign = TextAlign.Center,
@@ -269,7 +271,7 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxSize(),
                         airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
                     ) { clockTop, clockSize ->
-                        BigClock(formatTime(now, settings.clock24), shadow = true, top = clockTop, size = clockSize)
+                        BigClock(formatTime(now, settings.clock24), shadow = true, top = clockTop, size = clockSize, font = settings.clockFont)
                     }
                 } else {
                     Wallpaper(
@@ -280,7 +282,7 @@ fun HomeScreen(
                         skyFx = if (condition != null) ({ frame; fx.drawSky(this, scene.sun) }) else null,
                         airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
                     ) {
-                        BigClock(formatTime(now, settings.clock24))
+                        BigClock(formatTime(now, settings.clock24), font = settings.clockFont)
                     }
                 }
                 DotGrid()
@@ -497,9 +499,9 @@ private fun DockApp(
                 .clickable(interactionSource = source, indication = null, onClick = onClick)
                 .padding(if (focused) 6.px else 1.px)
                 .clip(CircleShape)
-                .background(if (focused) Ink.Paper else Ink.Glass),
+                .background(iconBackground(focused)),
         ) {
-            Image(app.icon, contentDescription = app.label, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            AppIcon(app, Modifier.fillMaxSize(), onLight = focused)
         }
         Mono(
             app.label,
@@ -651,7 +653,7 @@ private fun HistoryCard(card: ShelfCard, app: LaunchableApp?, modifier: Modifier
                 // Keeps the app name and progress bar readable on bright artwork.
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x55000000), Color.Transparent, Color(0x99000000)))))
             } else if (app != null) {
-                Image(app.icon, null, Modifier.align(Alignment.Center).size(96.px).clip(CircleShape), contentScale = ContentScale.Crop)
+                AppIcon(app, Modifier.align(Alignment.Center).size(96.px).clip(CircleShape))
             }
             Mono(app?.label ?: "", 14, Modifier.align(Alignment.TopEnd).padding(top = 18.px, end = 18.px), color = Color(0xBFFFFFFF), tracking = 1.5)
             card.badge?.let { badge ->

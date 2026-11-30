@@ -57,6 +57,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import app.ridge.launcher.data.LaunchableApp
 import app.ridge.launcher.data.LauncherSettings
@@ -72,8 +73,8 @@ import app.ridge.launcher.data.Profile
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
-private val SECTIONS = listOf("Profiles", "Dock", "Weather", "Wallpaper", "Clock", "Keep watching", "TV settings")
-private const val TV_SETTINGS = 6
+private val SECTIONS = listOf("Profiles", "Dock", "Weather", "Wallpaper", "Style", "Clock", "Keep watching", "TV settings")
+private const val TV_SETTINGS = 7
 
 /**
  * Settings: section list on the left, the focused section on the right. Every change saves at once.
@@ -159,8 +160,9 @@ fun SettingsScreen(
                     1 -> DockSection(apps, dock, moving, { moving = it }, onUpdate, firstControl)
                     2 -> WeatherSection(settings, onUpdate, onAsk, onSearchPlaces, onChoosePlace, firstControl)
                     3 -> WallpaperSection(settings, onUpdate, firstControl, photo)
-                    4 -> ClockSection(settings, onUpdate, firstControl)
-                    5 -> KeepWatchingSection(mediaAccess, onCheckMediaAccess, firstControl)
+                    4 -> StyleSection(settings, dock, onUpdate, firstControl)
+                    5 -> ClockSection(settings, onUpdate, firstControl)
+                    6 -> KeepWatchingSection(mediaAccess, onCheckMediaAccess, firstControl)
                     TV_SETTINGS -> TvSettingsSection(onOpenTvSettings, firstControl)
                 }
             }
@@ -408,13 +410,9 @@ private fun DockEditCircle(app: LaunchableApp, lifted: Boolean, modifier: Modifi
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(if (focused || lifted) 4.px else 1.px)
             .clip(CircleShape)
-            .background(if (lifted) Ink.Accent else Ink.Glass),
+            .background(if (lifted) Ink.Accent else iconBackground(false)),
     ) {
-        Image(
-            app.icon, app.label,
-            Modifier.fillMaxSize().graphicsLayer { alpha = if (lifted) .85f else 1f },
-            contentScale = ContentScale.Crop,
-        )
+        AppIcon(app, Modifier.fillMaxSize().graphicsLayer { alpha = if (lifted) .85f else 1f })
     }
 }
 
@@ -438,9 +436,10 @@ private fun AppTile(app: LaunchableApp, status: String, inDock: Boolean, modifie
             Modifier
                 .size(60.px)
                 .then(if (inDock) Modifier.border(3.px, Ink.Paper, CircleShape).padding(3.px) else Modifier)
-                .clip(CircleShape),
+                .clip(CircleShape)
+                .background(iconBackground(false)),
         ) {
-            Image(app.icon, app.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            AppIcon(app, Modifier.fillMaxSize())
         }
         Sans(app.label, 20, weight = FontWeight.Medium)
         Mono(status, 13, color = if (inDock) Ink.Paper else Ink.Muted, tracking = 1.5)
@@ -684,4 +683,127 @@ private fun TvSettingsSection(onOpen: () -> Unit, first: FocusRequester) {
         Pill("Open", modifier = Modifier.focusRequester(first), onClick = onOpen)
     }
     Para("Press Back or Home to come back to Ridge.", size = 15)
+}
+
+// ---------------------------------------------------------------- Style
+
+private val ACCENTS = listOf(
+    0xFFFF3B1F to "Signal red",
+    0xFFFFA62B to "Amber",
+    0xFFC8F03C to "Lime",
+    0xFF3DDC97 to "Mint",
+    0xFF4CC2FF to "Sky",
+    0xFFA78BFA to "Violet",
+    0xFFF2F2F0 to "White",
+)
+
+private val ICON_STYLES = listOf("original" to "Original", "glyph" to "Glyph", "dot" to "Dot")
+
+@Composable
+private fun StyleSection(
+    settings: LauncherSettings,
+    dock: List<LaunchableApp>,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    first: FocusRequester,
+) {
+    Heading("Style", "The accent colour, the clock's typeface and how app icons look.")
+
+    Mono("Accent · " + (ACCENTS.firstOrNull { it.first == settings.accent }?.second ?: "Custom"), 16, color = Ink.Muted)
+    Spacer(Modifier.height(16.px))
+    Row(Modifier.padding(6.px).focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(22.px)) {
+        ACCENTS.forEachIndexed { i, (argb, name) ->
+            Swatch(
+                color = Color(argb),
+                name = name,
+                on = settings.accent == argb,
+                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                onClick = { onUpdate { it.copy(accent = argb) } },
+            )
+        }
+    }
+    Spacer(Modifier.height(32.px))
+
+    Mono("Clock", 16, color = Ink.Muted)
+    Spacer(Modifier.height(16.px))
+    Row(Modifier.padding(6.px).focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.px)) {
+        CLOCK_FACES.forEach { face ->
+            StyleTile(
+                label = face.label,
+                on = settings.clockFont == face.id,
+                onClick = { onUpdate { it.copy(clockFont = face.id) } },
+            ) {
+                BasicText(
+                    "09:03",
+                    modifier = Modifier.fillMaxWidth(),
+                    style = TextStyle(
+                        fontFamily = face.family, fontWeight = face.weight, fontSize = (64 * face.scale).tx,
+                        letterSpacing = (face.spacing * 64 / 360).tx, color = Ink.Paper, textAlign = TextAlign.Center,
+                    ),
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(32.px))
+
+    Mono("App icons", 16, color = Ink.Muted)
+    Spacer(Modifier.height(16.px))
+    Row(Modifier.padding(6.px).focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.px)) {
+        ICON_STYLES.forEach { (id, label) ->
+            StyleTile(label = label, on = settings.iconStyle == id, onClick = { onUpdate { it.copy(iconStyle = id) } }) {
+                CompositionLocalProvider(LocalIconStyle provides id) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
+                        dock.take(3).forEach { app ->
+                            Box(Modifier.size(52.px).clip(CircleShape).background(iconBackground(false))) {
+                                AppIcon(app, Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(color: Color, name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Box(
+        modifier
+            .size(64.px)
+            .border(if (focused) 4.px else 2.px, if (focused) Ink.Paper else if (on) Ink.Paper.copy(alpha = .6f) else Color.Transparent, CircleShape)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(7.px)
+            .clip(CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Box(Modifier.size(14.px).clip(CircleShape).background(Ink.Bg))
+    }
+}
+
+@Composable
+private fun StyleTile(label: String, on: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(16.px)
+    Column(
+        Modifier.width(216.px).clickable(interactionSource = source, indication = null, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(14.px),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(122.px)
+                .clip(shape)
+                .background(Color(0xFF1A1A1B))
+                .border(
+                    width = if (focused) 4.px else 2.px,
+                    color = when { focused -> Ink.Accent; on -> Ink.Paper; else -> Color.Transparent },
+                    shape = shape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+        Mono(label + if (on) " · In use" else "", 15, color = if (on) Ink.Paper else Ink.Grey, tracking = 1.5)
+    }
 }

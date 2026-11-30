@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -46,7 +47,9 @@ object Ink {
     val Paper = Color(0xFFF2F2F0)
     val Grey = Color(0xFFB9B7B1)
     val Muted = Color(0xFF8A8A87)
-    val Accent = Color(0xFFFF3B1F)
+    /** The household's accent (Settings, Style). Reading it in composition or drawing follows changes live. */
+    val accentState = mutableStateOf(Color(0xFFFF3B1F))
+    val Accent: Color get() = accentState.value
     val Glass = Color(0xB8141415)            // rgba(20,20,21,.72)
     val Line = Color(0x38FFFFFF)             // rgba(255,255,255,.22)
     val LineSoft = Color(0x1FFFFFFF)         // rgba(255,255,255,.12)
@@ -65,7 +68,32 @@ val Inter = FontFamily(
     Font(R.font.inter, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
     Font(R.font.inter, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
     Font(R.font.inter, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.inter, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(R.font.inter, FontWeight.ExtraLight, variationSettings = FontVariation.Settings(FontVariation.weight(200))),
 )
+
+/**
+ * Clock typefaces (Settings, Style). [scale] sizes each so its digits are about as tall as Doto's
+ * (the photo cut-outs are placed for that height); [dy] nudges it down, in design px at size 360.
+ */
+class ClockFace(
+    val id: String,
+    val label: String,
+    val family: FontFamily,
+    val weight: FontWeight,
+    val scale: Float,
+    val spacing: Float,
+    val dy: Float,
+)
+
+val CLOCK_FACES = listOf(
+    ClockFace("dot", "Dot matrix", Doto, FontWeight.Black, 1f, -5f, 0f),
+    ClockFace("sans", "Bold", Inter, FontWeight.Bold, 0.95f, -14f, 18f),
+    ClockFace("thin", "Thin", Inter, FontWeight.ExtraLight, 0.95f, -10f, 20f),
+    ClockFace("mono", "Mono", SpaceMono, FontWeight.Bold, 0.95f, -20f, -48f),
+)
+
+fun clockFace(id: String): ClockFace = CLOCK_FACES.firstOrNull { it.id == id } ?: CLOCK_FACES.first()
 
 /**
  * The design is drawn on a 1920 x 1080 grid. [LocalUnit] is how many dp one design pixel is on this screen,

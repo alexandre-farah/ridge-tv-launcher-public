@@ -18,11 +18,12 @@ class HomeActivity : ComponentActivity() {
     private val vm: LauncherViewModel by viewModels()
     private var homePresses by mutableIntStateOf(0)
     private var previewSky by mutableStateOf<Condition?>(null)
+    private var debugStyle by mutableStateOf<Map<String, String>>(emptyMap())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readPreview(intent)
-        setContent { RidgeApp(vm, homePresses, previewSky) }
+        setContent { RidgeApp(vm, homePresses, previewSky, debugStyle) }
     }
 
     override fun onResume() {
@@ -44,6 +45,9 @@ class HomeActivity : ComponentActivity() {
      */
     private fun readPreview(intent: Intent?) {
         if (!BuildConfig.DEBUG) return
+        // `--es font thin`, `--es icons glyph`, `--es accent FF4CC2FF`; `--es style off` clears them.
+        val style = listOf("font", "icons", "accent").mapNotNull { k -> intent?.getStringExtra(k)?.let { k to it } }.toMap()
+        if (intent?.getStringExtra("style") == "off") debugStyle = emptyMap() else if (style.isNotEmpty()) debugStyle = debugStyle + style
         val p = intent?.getStringExtra("preview") ?: return
         previewSky = when (p) {
             "off" -> null

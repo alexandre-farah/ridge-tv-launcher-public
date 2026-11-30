@@ -3,9 +3,11 @@ package app.ridge.launcher.data
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import kotlin.math.sqrt
 
 /** An app the launcher can open, with its real icon from PackageManager. */
 data class LaunchableApp(
@@ -13,7 +15,15 @@ data class LaunchableApp(
     val label: String,
     val icon: ImageBitmap,
     val isMusic: Boolean,
-)
+    /** The icon's logo as a white silhouette (alpha only), for the Glyph icon style. */
+    val glyph: ImageBitmap,
+    /** The same silhouette averaged on a DOTS x DOTS grid, 0..1, for the Dot icon style. */
+    val dots: FloatArray,
+) {
+    companion object {
+        const val DOTS = 19
+    }
+}
 
 object Apps {
     private const val ICON_PX = 192
@@ -28,11 +38,15 @@ object Apps {
             .filter { it.activityInfo.packageName != context.packageName }
             .mapNotNull { ri ->
                 runCatching {
+                    val bitmap = ri.loadIcon(pm).toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+                    val (glyph, dots) = Glyphs.extract(bitmap)
                     LaunchableApp(
                         packageName = ri.activityInfo.packageName,
                         label = ri.loadLabel(pm).toString(),
-                        icon = ri.loadIcon(pm).toBitmap(ICON_PX, ICON_PX).asImageBitmap(),
+                        icon = bitmap.asImageBitmap(),
                         isMusic = ri.activityInfo.applicationInfo.category == ApplicationInfo.CATEGORY_AUDIO,
+                        glyph = glyph.asImageBitmap(),
+                        dots = dots,
                     )
                 }.getOrNull()
             }
@@ -46,5 +60,72 @@ object Apps {
             ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching { context.startActivity(intent) }.isSuccess
+    }
+}
+
+/**
+ * Turns a coloured app icon into a one-colour logo: the icon's background colour is sampled just inside
+ * its edge, and every pixel is kept in proportion to how different it is from that background. Brand
+ * colours go, the shape stays recognisable (the play triangle, "prime video", the 4).
+ */
+object Glyphs {
+    fun extract(src: Bitmap): Pair<Bitmap, FloatArray> {
+        val w = src.width
+        val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+
+        // Background: opaque pixels in a ring 8% to 14% in from the edge (adaptive icons have transparent corners).
+        var r = 0L; var g = 0L; var b = 0L; var n = 0
+        val i0 = (w * 0.08f).toInt(); val i1 = (w * 0.14f).toInt()
+        for (y in 0 until h) for (x in 0 until w) {
+            val inset = minOf(x, y, w - 1 - x, h - 1 - y)
+            if (inset !in i0..i1) continue
+            val c = px[y * w + x]
+            if ((c ushr 24) < 200) continue
+            r += (c shr 16) and 0xff; g += (c shr 8) and 0xff; b += c and 0xff; n++
+        }
+        val hasBackground = n > 50
+        val br = if (hasBackground) (r / n).toInt() else 0
+        val bg = if (hasBackground) (g / n).toInt() else 0
+        val bb = if (hasBackground) (b / n).toInt() else 0
+
+        val mask = FloatArray(w * h)
+        for (i in px.indices) {
+            val c = px[i]
+            val a = (c ushr 24) / 255f
+            mask[i] = if (!hasBackground) a else {
+                val dr = ((c shr 16) and 0xff) - br
+                val dg = ((c shr 8) and 0xff) - bg
+                val db = (c and 0xff) - bb
+                val d = sqrt((dr * dr + dg * dg + db * db).toFloat()) / 441f
+                smooth(0.10f, 0.30f, d) * a
+            }
+        }
+        // Keep it inside the round mask the launcher draws.
+        val cx = (w - 1) / 2f; val cy = (h - 1) / 2f; val rad = w * 0.47f
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = x - cx; val dy = y - cy
+            if (dx * dx + dy * dy > rad * rad) mask[y * w + x] = 0f
+        }
+
+        val out = IntArray(w * h) { i -> ((mask[i] * 255).toInt().coerceIn(0, 255) shl 24) or 0xFFFFFF }
+        val glyph = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+
+        val grid = LaunchableApp.DOTS
+        val dots = FloatArray(grid * grid)
+        for (gy in 0 until grid) for (gx in 0 until grid) {
+            var sum = 0f; var count = 0
+            val x0 = gx * w / grid; val x1 = (gx + 1) * w / grid
+            val y0 = gy * h / grid; val y1 = (gy + 1) * h / grid
+            for (y in y0 until y1) for (x in x0 until x1) { sum += mask[y * w + x]; count++ }
+            dots[gy * grid + gx] = if (count > 0) sum / count else 0f
+        }
+        return glyph to dots
+    }
+
+    private fun smooth(e0: Float, e1: Float, x: Float): Float {
+        val t = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f)
+        return t * t * (3 - 2 * t)
     }
 }

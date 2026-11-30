@@ -30,6 +30,12 @@ data class LauncherSettings(
     val fahrenheit: Boolean = false,
     val showWeather: Boolean = true,
     val weatherEffects: Boolean = true,
+    /** Focus rings, the sun, the location dot, progress bars and badges. ARGB. */
+    val accent: Long = 0xFFFF3B1F,
+    /** "dot", "sans", "thin" or "mono". */
+    val clockFont: String = "dot",
+    /** "original", "glyph" or "dot". */
+    val iconStyle: String = "original",
 ) {
     val activeProfile: Profile get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.first()
     val weatherActive: Boolean get() = showWeather && place != null
@@ -55,6 +61,9 @@ private object Keys {
     val showWeather = booleanPreferencesKey("show_weather")
     val weatherEffects = booleanPreferencesKey("weather_effects")
     val lastWeather = stringPreferencesKey("last_weather")
+    val accent = androidx.datastore.preferences.core.longPreferencesKey("accent")
+    val clockFont = stringPreferencesKey("clock_font")
+    val iconStyle = stringPreferencesKey("icon_style")
 }
 
 class SettingsRepository(private val context: Context) {
@@ -85,6 +94,9 @@ class SettingsRepository(private val context: Context) {
             fahrenheit = p[Keys.fahrenheit] ?: defaults.fahrenheit,
             showWeather = p[Keys.showWeather] ?: defaults.showWeather,
             weatherEffects = p[Keys.weatherEffects] ?: defaults.weatherEffects,
+            accent = p[Keys.accent] ?: defaults.accent,
+            clockFont = p[Keys.clockFont] ?: defaults.clockFont,
+            iconStyle = p[Keys.iconStyle] ?: defaults.iconStyle,
         )
     }
 
@@ -98,6 +110,9 @@ class SettingsRepository(private val context: Context) {
         p[Keys.fahrenheit] = s.fahrenheit
         p[Keys.showWeather] = s.showWeather
         p[Keys.weatherEffects] = s.weatherEffects
+        p[Keys.accent] = s.accent
+        p[Keys.clockFont] = s.clockFont
+        p[Keys.iconStyle] = s.iconStyle
     }
 
     private fun encodeProfiles(list: List<Profile>): String =

@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import app.ridge.launcher.data.Condition
+import app.ridge.launcher.data.DaySlot
+import app.ridge.launcher.data.Photo
+import app.ridge.launcher.data.Photos
 import app.ridge.launcher.data.HistoryItem
 import app.ridge.launcher.data.WeatherReading
 import app.ridge.launcher.data.Wmo
@@ -83,6 +86,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -109,7 +114,7 @@ fun formatTime(t: LocalDateTime, h24: Boolean): String =
 
 /** The big dot-matrix clock: Doto 900, 360 px, top 130 px, centred. Only the ridge's peaks touch the digits. */
 @Composable
-fun BigClock(text: String) {
+fun BigClock(text: String, shadow: Boolean = false) {
     BasicText(
         text = text,
         modifier = Modifier.fillMaxWidth().padding(top = 130.px),
@@ -120,6 +125,7 @@ fun BigClock(text: String) {
             lineHeight = 360.tx,
             letterSpacing = (-5).tx,
             color = Ink.Paper,
+            shadow = if (shadow) Shadow(Color(0x8C000000), Offset(0f, 4f), blurRadius = 28f) else null,
             textAlign = TextAlign.Center,
             platformStyle = PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
@@ -136,6 +142,7 @@ fun HomeScreen(
     history: List<HistoryItem>,
     mediaAccess: Boolean,
     previewSky: Condition?,
+    photo: Photo?,
     animate: Boolean,
     resetKey: Int,
     gearRequester: FocusRequester,
@@ -217,15 +224,30 @@ fun HomeScreen(
                 .graphicsLayer { translationY = -lift * progress },
         ) {
             Box(Modifier.fillMaxWidth().height(1080.px)) {
-                Wallpaper(
-                    scene = scene,
-                    modifier = Modifier.fillMaxSize(),
-                    sunColor = sunColor,
-                    sunAlpha = sunAlpha,
-                    skyFx = if (condition != null) ({ frame; fx.drawSky(this, scene.sun) }) else null,
-                    airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
-                ) {
-                    BigClock(formatTime(now, settings.clock24))
+                if (photo != null) {
+                    // The photo already shows the sky, so only weather in the air plays on top of it.
+                    val context = LocalContext.current
+                    val image by produceState<ImageBitmap?>(null, photo.asset) {
+                        value = withContext(Dispatchers.IO) { Photos.load(context, photo.asset, 1920) }
+                    }
+                    PhotoWallpaper(
+                        image = image,
+                        modifier = Modifier.fillMaxSize(),
+                        airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
+                    ) {
+                        BigClock(formatTime(now, settings.clock24), shadow = true)
+                    }
+                } else {
+                    Wallpaper(
+                        scene = scene,
+                        modifier = Modifier.fillMaxSize(),
+                        sunColor = sunColor,
+                        sunAlpha = sunAlpha,
+                        skyFx = if (condition != null) ({ frame; fx.drawSky(this, scene.sun) }) else null,
+                        airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
+                    ) {
+                        BigClock(formatTime(now, settings.clock24))
+                    }
                 }
                 DotGrid()
                 Header(
@@ -290,6 +312,18 @@ fun HomeScreen(
 fun weatherLine(w: WeatherReading, fahrenheit: Boolean): String {
     fun d(c: Double) = (if (fahrenheit) c * 9 / 5 + 32 else c).roundToInt()
     return "${d(w.temperature)}° ${Wmo.describe(w.code)} · H ${d(w.high)}° L ${d(w.low)}°"
+}
+
+/** The photo for right now when the wallpaper is set to Photos, otherwise null. */
+@Composable
+fun rememberCurrentPhoto(settings: LauncherSettings, weather: WeatherReading?, previewSky: Condition?, now: LocalDateTime): Photo? {
+    val context = LocalContext.current
+    val all = remember { Photos.all(context) }
+    if (settings.wallpaper != Photos.WALLPAPER_ID) return null
+    val reading = weather?.takeIf { settings.weatherActive }
+    val sky = previewSky?.sky ?: reading?.let { Wmo.condition(it.code, it.isDay).sky }
+    val slot = if (previewSky?.night == true) DaySlot.Night else Photos.slot(now, reading?.sunriseTime, reading?.sunsetTime)
+    return Photos.pick(all, slot, sky, now)
 }
 
 /** True when the TV's "Remove animations" accessibility setting is on: draw one still frame instead. */

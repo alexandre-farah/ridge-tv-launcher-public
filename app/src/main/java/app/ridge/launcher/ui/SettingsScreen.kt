@@ -61,6 +61,13 @@ import androidx.compose.ui.text.font.FontWeight
 import app.ridge.launcher.data.LaunchableApp
 import app.ridge.launcher.data.LauncherSettings
 import app.ridge.launcher.data.PlaceResult
+import app.ridge.launcher.data.Photo
+import app.ridge.launcher.data.Photos
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.ridge.launcher.data.Profile
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +88,7 @@ fun SettingsScreen(
     onAsk: (label: String, initial: String, onDone: (String) -> Unit) -> Unit,
     onSearchPlaces: suspend (String) -> List<PlaceResult>,
     onChoosePlace: (PlaceResult) -> Unit,
+    photo: Photo?,
     mediaAccess: Boolean,
     onCheckMediaAccess: () -> Unit,
     onOpenTvSettings: () -> Unit,
@@ -150,7 +158,7 @@ fun SettingsScreen(
                     0 -> ProfilesSection(settings, onUpdate, onAsk, focusNav, firstControl)
                     1 -> DockSection(apps, dock, moving, { moving = it }, onUpdate, firstControl)
                     2 -> WeatherSection(settings, onUpdate, onAsk, onSearchPlaces, onChoosePlace, firstControl)
-                    3 -> WallpaperSection(settings, onUpdate, firstControl)
+                    3 -> WallpaperSection(settings, onUpdate, firstControl, photo)
                     4 -> ClockSection(settings, onUpdate, firstControl)
                     5 -> KeepWatchingSection(mediaAccess, onCheckMediaAccess, firstControl)
                     TV_SETTINGS -> TvSettingsSection(onOpenTvSettings, firstControl)
@@ -442,12 +450,26 @@ private fun AppTile(app: LaunchableApp, status: String, inDock: Boolean, modifie
 // ---------------------------------------------------------------- Wallpaper
 
 @Composable
-private fun WallpaperSection(settings: LauncherSettings, onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit, first: FocusRequester) {
-    Heading("Wallpaper", "Scenes are drawn in layers so the clock sits behind the landscape.")
+private fun WallpaperSection(settings: LauncherSettings, onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit, first: FocusRequester, photo: Photo?) {
+    val context = LocalContext.current
+    Heading("Wallpaper", "Scenes are drawn in layers so the clock sits behind the landscape. Photos change with the time of day and the weather.")
     Row(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.px)) {
         Scenes.all.forEachIndexed { i, scene ->
             SceneThumb(scene, on = settings.wallpaper == scene.id, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier, onClick = { onUpdate { it.copy(wallpaper = scene.id) } })
         }
+        PhotosThumb(
+            asset = photo?.asset ?: "photos/day-clear-1.jpg",
+            on = settings.wallpaper == Photos.WALLPAPER_ID,
+            onClick = { onUpdate { it.copy(wallpaper = Photos.WALLPAPER_ID) } },
+        )
+    }
+    if (photo != null) {
+        val credit = remember(photo) { Photos.credit(context, photo) }
+        Spacer(Modifier.height(20.px))
+        Para(
+            "Now showing: " + (credit?.let { "${it.title}, by ${it.author} (${it.licence}, Wikimedia Commons)" } ?: photo.key),
+            color = Ink.Grey, size = 15,
+        )
     }
     Spacer(Modifier.height(24.px))
     Spacer(Modifier.height(16.px))
@@ -458,7 +480,7 @@ private fun WallpaperSection(settings: LauncherSettings, onUpdate: ((LauncherSet
         Pill("On", on = settings.weatherEffects, onClick = { onUpdate { it.copy(weatherEffects = true) } })
         Pill("Off", on = !settings.weatherEffects, onClick = { onUpdate { it.copy(weatherEffects = false) } })
     }
-    Para("Rain, snow, fog, sun rays and stars follow the weather where you live. Your own photo comes in a later build.", size = 15)
+    Para("Rain, snow, fog, sun rays and stars follow the weather where you live. On Photos, rain, snow and mist fall over the picture.", size = 15)
 }
 
 @Composable
@@ -486,6 +508,37 @@ private fun SceneThumb(scene: Scene, on: Boolean, modifier: Modifier, onClick: (
             }
         }
         Mono(scene.label + if (on) " · In use" else "", 15, color = if (on) Ink.Paper else Ink.Grey, tracking = 1.5)
+    }
+}
+
+@Composable
+private fun PhotosThumb(asset: String, on: Boolean, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val image by produceState<ImageBitmap?>(null, asset) {
+        value = withContext(Dispatchers.IO) { Photos.load(context, asset, 480) }
+    }
+    val shape = RoundedCornerShape(16.px)
+    Column(
+        Modifier.width(216.px).clickable(interactionSource = source, indication = null, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(14.px),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(122.px)
+                .clip(shape)
+                .background(Color(0xFF1A1A1B))
+                .border(
+                    width = if (focused) 4.px else 2.px,
+                    color = when { focused -> Ink.Accent; on -> Ink.Paper; else -> Color.Transparent },
+                    shape = shape,
+                ),
+        ) {
+            image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Mono("Photos" + if (on) " · In use" else "", 15, color = if (on) Ink.Paper else Ink.Grey, tracking = 1.5)
     }
 }
 

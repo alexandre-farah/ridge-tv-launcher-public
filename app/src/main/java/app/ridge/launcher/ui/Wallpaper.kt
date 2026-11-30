@@ -1,6 +1,11 @@
 package app.ridge.launcher.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -117,6 +122,31 @@ fun svg(d: String): Path {
 
 private inline fun DrawScope.onGrid(block: DrawScope.() -> Unit) =
     scale(size.width / 1920f, size.height / 1080f, pivot = Offset.Zero, block = block)
+
+/**
+ * A photo wallpaper: the photo fills the screen (cross-fading when it changes), a scrim keeps the text
+ * readable, the clock sits in front, and weather in the air (rain, snow, mist) falls in front of it all.
+ */
+@Composable
+fun PhotoWallpaper(
+    image: ImageBitmap?,
+    modifier: Modifier = Modifier,
+    airFx: (DrawScope.() -> Unit)? = null,
+    clock: @Composable () -> Unit = {},
+) {
+    Box(modifier.background(Ink.Bg)) {
+        Crossfade(targetState = image, animationSpec = tween(1500), label = "photo") { img ->
+            if (img != null) Image(img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0f to Color(0x99000000), .35f to Color(0x26000000), .6f to Color(0x26000000), 1f to Color(0xBF000000)),
+            ),
+        )
+        clock()
+        if (airFx != null) Canvas(Modifier.fillMaxSize(), onDraw = airFx)
+    }
+}
 
 /**
  * The full wallpaper with [clock] drawn between the back and front layers.

@@ -4,6 +4,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.time.LocalDateTime
 
 /** One Open-Meteo reading: now, plus today's high and low. Temperatures in Celsius. */
 data class WeatherReading(
@@ -13,15 +14,25 @@ data class WeatherReading(
     val high: Double,
     val low: Double,
     val fetchedAt: Long,
+    /** Today's sunrise and sunset in the place's local time, like "2026-11-30T07:42". */
+    val sunrise: String? = null,
+    val sunset: String? = null,
 ) {
+    val sunriseTime: LocalDateTime? get() = sunrise?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+    val sunsetTime: LocalDateTime? get() = sunset?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+
     fun toJson(): String = JSONObject()
         .put("t", temperature).put("code", code).put("day", isDay).put("hi", high).put("lo", low).put("at", fetchedAt)
+        .put("rise", sunrise).put("set", sunset)
         .toString()
 
     companion object {
         fun fromJson(json: String): WeatherReading? = runCatching {
             val o = JSONObject(json)
-            WeatherReading(o.getDouble("t"), o.getInt("code"), o.getBoolean("day"), o.getDouble("hi"), o.getDouble("lo"), o.getLong("at"))
+            WeatherReading(
+                o.getDouble("t"), o.getInt("code"), o.getBoolean("day"), o.getDouble("hi"), o.getDouble("lo"), o.getLong("at"),
+                o.optString("rise").takeIf { it.isNotBlank() }, o.optString("set").takeIf { it.isNotBlank() },
+            )
         }.getOrNull()
     }
 }
@@ -104,7 +115,7 @@ object OpenMeteo {
     fun forecast(place: Place): WeatherReading {
         val o = get(
             "https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}" +
-                "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+                "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1",
         )
         val now = o.getJSONObject("current")
         val daily = o.getJSONObject("daily")
@@ -115,6 +126,8 @@ object OpenMeteo {
             high = daily.getJSONArray("temperature_2m_max").getDouble(0),
             low = daily.getJSONArray("temperature_2m_min").getDouble(0),
             fetchedAt = System.currentTimeMillis(),
+            sunrise = daily.optJSONArray("sunrise")?.optString(0)?.takeIf { it.isNotBlank() },
+            sunset = daily.optJSONArray("sunset")?.optString(0)?.takeIf { it.isNotBlank() },
         )
     }
 }

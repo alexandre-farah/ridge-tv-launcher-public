@@ -52,6 +52,8 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
         CompositionLocalProvider(LocalUnit provides unit) {
             val s = settings ?: return@CompositionLocalProvider
             val dock = LauncherViewModel.dockApps(s, apps)
+            val now = rememberNow()
+            val photo = rememberCurrentPhoto(s, weather, previewSky, now)
             HomeScreen(
                 settings = s,
                 dock = dock,
@@ -60,6 +62,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
                 history = history,
                 mediaAccess = mediaAccess,
                 previewSky = previewSky,
+                photo = photo,
                 animate = !showSettings,
                 resetKey = homePresses,
                 gearRequester = gear,
@@ -80,6 +83,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?) {
                     onAsk = { label, initial, onDone -> request = TextRequest(label, initial, onDone) },
                     onSearchPlaces = vm::searchPlaces,
                     onChoosePlace = vm::choosePlace,
+                    photo = photo,
                     mediaAccess = mediaAccess,
                     onCheckMediaAccess = vm::refreshMediaAccess,
                     onOpenTvSettings = vm::openTvSettings,

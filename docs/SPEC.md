@@ -134,13 +134,17 @@ Only one launcher's watch should be on at a time (setting the line above replace
 - **Getting a photo onto the TV.** Google TV has no general photo picker. Options: read the Pictures folder (needs a storage permission), a USB drive, or a small page served by the launcher on the local network that a phone can upload to. Decide before building Your photo.
 - **App package and listener names** for the ADB command, once the project exists.
 
-## To do next (in this order, agreed 30 November 2026)
-1. **Accent colour and clock font settings** (see Next ideas). The font must keep Doto's digit height so photo cut-outs still line up.
-2. **Unified icons in the Nothing style.** Mock up two or three treatments on the real dock first (monochrome on glass, dot-matrix, thin outline) and pick one.
-3. **Softer clock masks.** On some photos the crisp mask cuts too much of the digits; the earlier, more feathered edge kept the time easier to read. Options to try: a wider feather only where scenery meets sky, limiting how much of each digit row may be hidden, a faint glow or outline on the hidden part of the digits, or per-photo review of the worst cases.
-4. **Gemini button** (see Next ideas).
-5. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
-6. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
+## To do next (agreed 30 November 2026)
+Done on 30 November: accent colour and clock fonts, Glyph and Dot icon styles, softer clock masks (see Style below).
+1. **Gemini button** (see Next ideas).
+2. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
+3. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
+
+## Style (Settings, Style)
+- **Accent:** Signal red (default), Amber, Lime, Mint, Sky, Violet, White. It colours focus rings, the gear's ring, the sun, the location dot, progress bars and badges, and changes live.
+- **Clock:** Dot matrix (Doto 900), Bold (Inter 700), Thin (Inter 200), Mono (Space Mono Bold). Each is scaled and nudged so its digits match Doto's height and position, so photo cut-outs stay aligned (values in `CLOCK_FACES`, Theme.kt).
+- **App icons:** Original (the app's own icon), Glyph (the logo extracted as a white silhouette on dark glass: the icon's background colour is sampled just inside its edge and every pixel kept in proportion to how different it is), Dot (the same silhouette on a 19 x 19 dot grid). Focused icons turn dark on off-white.
+- **Photo cut-outs** are feathered (9 px blur on the 1920 grid) and drawn 20% see-through, so hidden parts of the digits still read faintly.
 
 ## Next ideas (from the household, 30 November 2026)
 - **Unified icons in the Nothing style.** Dock and app grid icons that look like one family (monochrome or dot-matrix treatment) instead of each app's own colours, with the real icon still recognisable. Decide: generated from the real icon (tint, outline, dot-matrix) or a curated icon pack.

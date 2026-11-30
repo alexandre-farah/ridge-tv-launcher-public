@@ -114,16 +114,16 @@ fun formatTime(t: LocalDateTime, h24: Boolean): String =
 
 /** The big dot-matrix clock: Doto 900, 360 px, top 130 px, centred. Only the ridge's peaks touch the digits. */
 @Composable
-fun BigClock(text: String, shadow: Boolean = false) {
+fun BigClock(text: String, shadow: Boolean = false, top: Int = 130, size: Int = 360) {
     BasicText(
         text = text,
-        modifier = Modifier.fillMaxWidth().padding(top = 130.px),
+        modifier = Modifier.fillMaxWidth().padding(top = top.px),
         style = TextStyle(
             fontFamily = Doto,
             fontWeight = FontWeight.Black,
-            fontSize = 360.tx,
-            lineHeight = 360.tx,
-            letterSpacing = (-5).tx,
+            fontSize = size.tx,
+            lineHeight = size.tx,
+            letterSpacing = (-5f * size / 360).tx,
             color = Ink.Paper,
             shadow = if (shadow) Shadow(Color(0x8C000000), Offset(0f, 4f), blurRadius = 28f) else null,
             textAlign = TextAlign.Center,
@@ -227,15 +227,19 @@ fun HomeScreen(
                 if (photo != null) {
                     // The photo already shows the sky, so only weather in the air plays on top of it.
                     val context = LocalContext.current
-                    val image by produceState<ImageBitmap?>(null, photo.asset) {
-                        value = withContext(Dispatchers.IO) { Photos.load(context, photo.asset, 1920) }
+                    val look by produceState<PhotoLook?>(null, photo.asset) {
+                        value = withContext(Dispatchers.IO) {
+                            Photos.load(context, photo.asset, 1920)?.let { img ->
+                                Photos.placement(context, photo).let { p -> PhotoLook(img, Photos.loadMask(context, photo), p.clockTop, p.clockSize) }
+                            }
+                        }
                     }
                     PhotoWallpaper(
-                        image = image,
+                        look = look,
                         modifier = Modifier.fillMaxSize(),
                         airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
-                    ) {
-                        BigClock(formatTime(now, settings.clock24), shadow = true)
+                    ) { clockTop, clockSize ->
+                        BigClock(formatTime(now, settings.clock24), shadow = true, top = clockTop, size = clockSize)
                     }
                 } else {
                     Wallpaper(

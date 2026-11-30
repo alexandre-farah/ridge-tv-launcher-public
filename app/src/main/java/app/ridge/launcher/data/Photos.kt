@@ -97,6 +97,29 @@ object Photos {
         return matches[Random(block * 31 + s.hashCode()).nextInt(matches.size)]
     }
 
+    /** Where the clock goes on a photo, from tools/photo_masks.py. */
+    data class ClockPlacement(val hasMask: Boolean, val clockTop: Int, val clockSize: Int)
+
+    @Volatile private var placements: Map<String, ClockPlacement>? = null
+
+    fun placement(context: Context, photo: Photo): ClockPlacement {
+        val map = placements ?: runCatching {
+            val json = JSONObject(context.assets.open("photo-clock.json").bufferedReader().use { it.readText() })
+            json.keys().asSequence().associateWith { k ->
+                json.getJSONObject(k).let { ClockPlacement(it.optBoolean("mask"), it.optInt("clockTop", 130), it.optInt("clockSize", 360)) }
+            }
+        }.getOrDefault(emptyMap()).also { placements = it }
+        return map[photo.key] ?: ClockPlacement(false, 130, 360)
+    }
+
+    /** The scenery mask (alpha = in front of the clock), or null when the clock stays in front. */
+    fun loadMask(context: Context, photo: Photo): ImageBitmap? {
+        if (!placement(context, photo).hasMask) return null
+        return runCatching {
+            context.assets.open("photo-masks/${photo.key}.png").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+        }.getOrNull()
+    }
+
     /** Decodes a photo no wider than [maxWidth] pixels. Call off the main thread. */
     fun load(context: Context, asset: String, maxWidth: Int): ImageBitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

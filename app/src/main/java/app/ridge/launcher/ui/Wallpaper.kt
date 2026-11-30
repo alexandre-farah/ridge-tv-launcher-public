@@ -3,9 +3,14 @@ package app.ridge.launcher.ui
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.max
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -123,27 +128,59 @@ fun svg(d: String): Path {
 private inline fun DrawScope.onGrid(block: DrawScope.() -> Unit) =
     scale(size.width / 1920f, size.height / 1080f, pivot = Offset.Zero, block = block)
 
+/** A photo ready to show: the picture, its scenery mask (or null) and where its clock goes. */
+class PhotoLook(val image: ImageBitmap, val mask: ImageBitmap?, val clockTop: Int, val clockSize: Int)
+
+private val photoScrim = Brush.verticalGradient(
+    0f to Color(0x99000000), .35f to Color(0x26000000), .6f to Color(0x26000000), 1f to Color(0xBF000000),
+)
+
+/** Draws [image] centre-cropped to fill the canvas, as ContentScale.Crop would. */
+private fun DrawScope.drawCropped(image: ImageBitmap, blendMode: BlendMode = BlendMode.SrcOver) {
+    val scale = max(size.width / image.width, size.height / image.height)
+    val srcW = (size.width / scale).roundToInt().coerceAtMost(image.width)
+    val srcH = (size.height / scale).roundToInt().coerceAtMost(image.height)
+    drawImage(
+        image,
+        srcOffset = IntOffset((image.width - srcW) / 2, (image.height - srcH) / 2),
+        srcSize = IntSize(srcW, srcH),
+        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+        blendMode = blendMode,
+    )
+}
+
 /**
- * A photo wallpaper: the photo fills the screen (cross-fading when it changes), a scrim keeps the text
- * readable, the clock sits in front, and weather in the air (rain, snow, mist) falls in front of it all.
+ * A photo wallpaper. Layers: the photo with its scrim, then the clock, then (when the photo has a mask)
+ * the photo's own scenery again on top, so peaks, trees and rooftops overlap the bottom of the digits.
+ * The whole stack cross-fades when the photo changes. Rain, snow and mist fall in front of everything.
  */
 @Composable
 fun PhotoWallpaper(
-    image: ImageBitmap?,
+    look: PhotoLook?,
     modifier: Modifier = Modifier,
     airFx: (DrawScope.() -> Unit)? = null,
-    clock: @Composable () -> Unit = {},
+    clock: @Composable (clockTop: Int, clockSize: Int) -> Unit = { _, _ -> },
 ) {
     Box(modifier.background(Ink.Bg)) {
-        Crossfade(targetState = image, animationSpec = tween(1500), label = "photo") { img ->
-            if (img != null) Image(img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Crossfade(targetState = look, animationSpec = tween(1500), label = "photo") { l ->
+            if (l == null) return@Crossfade
+            Box(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCropped(l.image)
+                    drawRect(photoScrim)
+                }
+                clock(l.clockTop, l.clockSize)
+                val mask = l.mask
+                if (mask != null) {
+                    Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+                        drawCropped(l.image)
+                        // Keep only the scenery, then shade it exactly like the photo behind.
+                        drawImage(mask, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), blendMode = BlendMode.DstIn)
+                        drawRect(photoScrim, blendMode = BlendMode.SrcAtop)
+                    }
+                }
+            }
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color(0x99000000), .35f to Color(0x26000000), .6f to Color(0x26000000), 1f to Color(0xBF000000)),
-            ),
-        )
-        clock()
         if (airFx != null) Canvas(Modifier.fillMaxSize(), onDraw = airFx)
     }
 }

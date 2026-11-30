@@ -135,10 +135,17 @@ Only one launcher's watch should be on at a time (setting the line above replace
 - **App package and listener names** for the ADB command, once the project exists.
 
 ## To do next (agreed 30 November 2026)
-Done on 30 November: accent colour and clock fonts, Glyph and Dot icon styles, softer clock masks (see Style below).
-1. **Gemini button** (see Next ideas).
-2. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
-3. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
+Done on 30 November: accent colour and clock fonts, Glyph and Dot icon styles (see Style below). The softer clock masks shipped but need another pass (item 1).
+1. **Rethink the clock cut-outs in photos.** Neither version is right yet: the crisp mask cut too much of the digits, and the soft, see-through one (current) looks hazy. Ideas to weigh before building again:
+   - Edge-aware refinement (guided filter or alpha matting from the photo itself) instead of a plain blur, so the edge follows real ridgelines and tree tops crisply but without hard pixel steps.
+   - A cleaner sky model (a larger SegFormer or Mask2Former) or a simple skyline line per photo (the top of the scenery in each column), which suits mountains and cities better than per-pixel guesses.
+   - Hand-made masks for a smaller curated set of the best photos, and the clock in front on the rest.
+   - Limits on how much of each digit may be hidden, or a faint outline on the hidden part, so the time always reads.
+   - A Style option for the clock: behind the scenery or always in front.
+   Review on the TV with a few photos side by side before regenerating all 61.
+2. **Gemini button** (see Next ideas).
+3. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
+4. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
 
 ## Style (Settings, Style)
 - **Accent:** Signal red (default), Amber, Lime, Mint, Sky, Violet, White. It colours focus rings, the gear's ring, the sun, the location dot, progress bars and badges, and changes live.

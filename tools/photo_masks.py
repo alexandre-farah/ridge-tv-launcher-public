@@ -18,7 +18,7 @@ import sys
 
 import numpy as np
 import torch
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from transformers import SegformerForSemanticSegmentation, SegformerImageProcessor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,6 +36,10 @@ SKY = 2
 # top padding and are 248 px tall, spanning roughly x 430 to 1455.
 GLYPH_OFFSET, GLYPH_H, X0, X1 = 92, 248, 430, 1455
 DEFAULT_TOP = 130
+# The mask edge is blurred by this many pixels (on 1920 x 1080), and the scenery in front of the clock is
+# drawn this much see-through, so hidden parts of the digits still read faintly.
+FEATHER = 9
+SHOW_THROUGH = 0.2
 # Glyph top stays below the header lines and above the dock.
 GLYPH_MIN, GLYPH_MAX = 205, 540
 
@@ -134,8 +138,11 @@ def main():
             continue
         img = crop_16_9(Image.open(os.path.join(PHOTOS, n)).convert('RGB'))
         p_sky = sky_probability(model, processor, img)
-        alpha = np.clip((0.6 - p_sky) / 0.2, 0, 1)  # crisp edge: sure sky (p >= 0.6) never veils the digits
-        fg = (alpha > 0.5).astype(np.float32)
+        # Placement uses a firm edge; what the TV draws is softer (see FEATHER and SHOW_THROUGH).
+        fg = (p_sky < 0.5).astype(np.float32)
+        soft = np.clip((0.7 - p_sky) / 0.4, 0, 1)
+        soft = np.asarray(Image.fromarray((soft * 255).astype(np.uint8), 'L').filter(ImageFilter.GaussianBlur(FEATHER)), np.float32) / 255
+        alpha = soft * (1 - SHOW_THROUGH)
         choice = choose_clock(fg)
         if choice is None:
             result[key] = {'mask': False, 'clockTop': DEFAULT_TOP}

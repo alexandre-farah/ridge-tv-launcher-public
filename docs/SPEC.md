@@ -124,5 +124,17 @@ Only one launcher's watch should be on at a time (setting the line above replace
 - **Getting a photo onto the TV.** Google TV has no general photo picker. Options: read the Pictures folder (needs a storage permission), a USB drive, or a small page served by the launcher on the local network that a phone can upload to. Decide before building Your photo.
 - **App package and listener names** for the ADB command, once the project exists.
 
+## To do next (in this order, agreed 30 November 2026)
+1. **Accent colour and clock font settings** (see Next ideas). The font must keep Doto's digit height so photo cut-outs still line up.
+2. **Unified icons in the Nothing style.** Mock up two or three treatments on the real dock first (monochrome on glass, dot-matrix, thin outline) and pick one.
+3. **Keep watching check.** Play something in iPlayer, Disney+ and Prime Video, then read `adb shell dumpsys media_session` and record which apps report title, artwork and position.
+4. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
+
+## Next ideas (from the household, 30 November 2026)
+- **Unified icons in the Nothing style.** Dock and app grid icons that look like one family (monochrome or dot-matrix treatment) instead of each app's own colours, with the real icon still recognisable. Decide: generated from the real icon (tint, outline, dot-matrix) or a curated icon pack.
+- **Clock font choice.** Doto does not suit every wallpaper. Settings, Clock gets a few fonts that read well large (for example a clean sans, a thin display face and a monospaced one), shown live.
+- **Accent colour choice.** The red ring around focused icons, the gear and other accents becomes a setting with a small set of colours that work on dark wallpapers.
+
+## Out of scope for v1
 ## Out of scope for v1
 Search, more than 5 profiles, a different dock or wallpaper per profile, profile PINs, animated wallpapers.

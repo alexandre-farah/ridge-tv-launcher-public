@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import org.json.JSONArray
@@ -109,8 +110,8 @@ object Scenes {
 }
 
 /**
- * Solid wallpapers in Nothing's palette: three darks, two lights (the home screen turns to black ink on
- * those) and the household's accent colour.
+ * Solid wallpapers in Nothing's palette: Black, Graphite, Silver (the home screen turns to black ink on it)
+ * and the household's accent colour.
  */
 object Solids {
     class Solid(val id: String, val label: String, val color: Color?)
@@ -118,20 +119,29 @@ object Solids {
     const val PREFIX = "solid:"
     val all = listOf(
         Solid("${PREFIX}black", "Black", Color(0xFF000000)),
-        Solid("${PREFIX}carbon", "Carbon", Color(0xFF141414)),
         Solid("${PREFIX}graphite", "Graphite", Color(0xFF2B2B2B)),
         Solid("${PREFIX}silver", "Silver", Color(0xFFD6D6D4)),
-        Solid("${PREFIX}white", "White", Color(0xFFF4F4F2)),
         Solid("${PREFIX}accent", "Accent", null),
     )
 
-    fun byId(id: String): Solid? = all.firstOrNull { it.id == id }
+    /** Carbon and White were dropped; a saved choice of either moves to the nearest that's left. */
+    private val RETIRED = mapOf("${PREFIX}carbon" to "${PREFIX}black", "${PREFIX}white" to "${PREFIX}silver")
+
+    fun byId(id: String): Solid? = (RETIRED[id] ?: id).let { key -> all.firstOrNull { it.id == key } }
 
     /** The solid's colour; the Accent solid follows the accent chosen in Style. */
     fun colorOf(s: Solid, accent: Color): Color = s.color ?: accent
 
-    /** Light enough that the home screen should use black ink. */
-    fun isLight(c: Color): Boolean = c.luminance() > 0.4f
+    /**
+     * Light enough that the home screen should use black ink. Yellows (Amber, Lime) always count as light:
+     * black reads better on them than white, even when they're fairly deep.
+     */
+    fun isLight(c: Color): Boolean {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+        val yellow = hsv[0] in 35f..85f && hsv[1] > 0.4f && hsv[2] > 0.6f
+        return yellow || c.luminance() > 0.4f
+    }
 }
 
 /** Parses the SVG path subset the scenes use: absolute M, L, C, Q, T and Z. */

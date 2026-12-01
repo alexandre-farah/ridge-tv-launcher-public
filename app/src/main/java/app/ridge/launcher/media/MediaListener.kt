@@ -103,11 +103,21 @@ class MediaListener : NotificationListenerService() {
             val text = meta?.keySet()?.joinToString { k -> "$k=" + (runCatching { meta.getString(k) }.getOrNull() ?: runCatching { meta.getLong(k).toString() }.getOrNull() ?: "?") }
             Log.i(TAG, "session ${c.packageName} state=${state?.state} pos=${state?.position} meta=[$text]")
         }
-        if (meta == null || state == null) return
-        if (state.state !in RECORDED_STATES) return
-        val title = (meta.getString(MediaMetadata.METADATA_KEY_TITLE)
-            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        val subtitle = listOf(
+        // Why a session isn't recorded, without its content (adb logcat -s RidgeMedia), to check new apps.
+        fun skip(why: String) { Log.i(TAG, "skip ${c.packageName}: $why state=${state?.state} keys=${meta?.keySet()?.sorted()}") }
+        if (meta == null || state == null) return skip("no metadata or state")
+        if (state.state !in RECORDED_STATES) return skip("not playing")
+        // Prime Video leaves the title empty and sends only a content id; Ridge looks the title up (PrimeTitles).
+        val primeId = meta.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)?.takeIf { c.packageName == PrimeTitles.PACKAGE && PrimeTitles.isPrimeId(it) }
+        val prime = primeId?.let { id ->
+            PrimeTitles.cached(id) ?: run {
+                scope.launch { if (PrimeTitles.lookUp(id) != null) main.post { record(c) } }
+                return skip("looking up the Prime title")
+            }
+        }
+        val title = prime?.name ?: (meta.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))?.trim()?.takeIf { it.isNotEmpty() } ?: return skip("no title")
+        val subtitle = if (prime != null) null else listOf(
             MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM,
         ).firstNotNullOfOrNull { k -> meta.getString(k)?.trim()?.takeIf { it.isNotEmpty() && it != title } }
         val duration = meta.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0)
@@ -117,7 +127,7 @@ class MediaListener : NotificationListenerService() {
         val bitmap = listOf(MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             .firstNotNullOfOrNull { meta.getBitmap(it) }
         val artUri = listOf(MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
-            .firstNotNullOfOrNull { meta.getString(it)?.takeIf { s -> s.isNotBlank() } }
+            .firstNotNullOfOrNull { meta.getString(it)?.takeIf { s -> s.isNotBlank() } } ?: prime?.imageUrl
         val pkg = c.packageName
         val profile = activeProfile
         c.sessionActivity?.let { Sessions.remember(pkg, title, it) }

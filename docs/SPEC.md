@@ -106,14 +106,15 @@ Read with `adb logcat -s RidgeMedia` on a debug build while each app plays.
 | Disney+ | Show | "S1:E8 Forever" | Yes | Yes | Works |
 | YouTube | Video title | Channel name | Yes | Yes | Works |
 | BBC iPlayer | Show | "Series 1: Episode 1" | No (Ridge borrows the episode picture from TVmaze) | Yes | Works |
-| Prime Video | No: only "PrimeVideo" and an Amazon content id | No | No | Position only, duration -1 | Not possible from the session |
+| Prime Video | Empty; Ridge looks the content id up (below) | No | From the lookup | Position only, duration -1 (no progress bar) | Works via lookup |
 | Netflix | Session but no metadata | No | No | No | Not possible |
 | Channel 4 | No media session at all (3 programmes and the live channel, playing and paused, 1 Dec 2026) | No | No | No | Not possible |
 | ITVX | No media session at all (3 titles, 1 Dec 2026) | No | No | No | Not possible |
 
 - Resume opens the app's own "what is playing" screen while Ridge still holds it from the live session; otherwise it opens the app.
 - **Up next:** when an episode is 95% watched, Ridge looks up the next aired episode on TVmaze (title only leaves the TV) and shows an "Up next" card with that episode's picture. For Stremio it opens the episode directly with `stremio:///detail/series/<imdb>/<imdb>:<season>:<episode>` (tested: lands on the episode's stream list). Other apps open at their home. Trakt can replace TVmaze later (see To do next).
-- Prime Video's content id (`amzn1.dv.gti...`) could in principle be turned into a title from Amazon's public pages, but that is fragile and not built.
+- **Prime Video** leaves the title empty (the "PrimeVideo" text is its author field) and sends the content id as `MEDIA_ID` (`amzn1.dv.gti...`). Ridge fetches `primevideo.com/detail/<id>/` once per id, takes the name from the page title ("Prime Video: The Grinch") and the poster from `og:image`, and keeps it in memory (`PrimeTitles`). Only the id goes to Amazon. If Amazon changes that page, Prime items stop appearing until the parsing is updated.
+- `adb logcat -s RidgeMedia` shows why a session is skipped (no metadata, not playing, no title), with its state and metadata keys but no titles: the quick way to check a new app.
 
 ## Data
 - Settings (DataStore): profiles (id, name), active profile id, dock (ordered package names), location (name, latitude, longitude), units, weather on/off, weather effects on/off, wallpaper (scene id or photo uri), clock format, first run done.

@@ -63,7 +63,18 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                 iconStyle = debugStyle["icons"] ?: saved.iconStyle,
                 accent = debugStyle["accent"]?.toLongOrNull(16) ?: saved.accent,
             )
-            SideEffect { Ink.accentState.value = Color(s.accent) }
+            // On a solid wallpaper the home screen follows it: black ink on light colours, and on the Accent
+            // solid the focus ring and dots turn near-black so they don't vanish into the background.
+            // Settings and All apps keep the usual dark look.
+            val solid = Solids.byId(s.wallpaper)
+            val solidColor = solid?.let { Solids.colorOf(it, Color(s.accent)) }
+            val homeOnly = !showSettings && !showAllApps && request == null
+            val lightHome = homeOnly && solidColor != null && Solids.isLight(solidColor)
+            val accentHome = homeOnly && solid?.color == null && solid != null
+            SideEffect {
+                Ink.lightState.value = lightHome
+                Ink.accentState.value = if (accentHome) Color(0xFF111111) else Color(s.accent)
+            }
             val dock = LauncherViewModel.dockApps(s, apps)
             val now = rememberNow()
             val photo = rememberCurrentPhoto(s, weather, previewSky, now)

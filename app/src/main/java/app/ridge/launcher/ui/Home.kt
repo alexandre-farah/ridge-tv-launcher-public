@@ -212,7 +212,9 @@ fun HomeScreen(
     val fx = remember { WeatherFx() }
     var frame by remember { mutableLongStateOf(0L) }
     val stillOnly = rememberAnimationsOff()
-    val photoMode = photo != null
+    val solid = Solids.byId(settings.wallpaper)
+    // Photos and solids have no drawn sky, so only weather in the air plays on them.
+    val photoMode = photo != null || solid != null
     LaunchedEffect(condition, animate, photoMode) {
         if (condition == null) { frame = -1L; return@LaunchedEffect }
         if (fx.condition != condition) fx.reset(condition)
@@ -234,6 +236,7 @@ fun HomeScreen(
     val sunColor by animateColorAsState(sunColorTarget, tween(1200), label = "sunColor")
     val sunAlpha by animateFloatAsState(sunAlphaTarget, tween(1200), label = "sunAlpha")
     val scene = Scenes.byId(settings.wallpaper)
+    val night by animateFloatAsState(if (condition?.night == true) 1f else 0f, tween(1500), label = "night")
 
     Box(
         Modifier
@@ -270,12 +273,21 @@ fun HomeScreen(
                     ) { clockTop, clockSize ->
                         BigClock(formatTime(now, settings.clock24), shadow = true, top = clockTop, size = clockSize, font = settings.clockFont)
                     }
+                } else if (solid != null || scene == null) {
+                    SolidWallpaper(
+                        color = solid?.let { Solids.colorOf(it, Color(settings.accent)) } ?: Color.Black,
+                        modifier = Modifier.fillMaxSize(),
+                        airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
+                    ) {
+                        BigClock(formatTime(now, settings.clock24), font = settings.clockFont)
+                    }
                 } else {
                     Wallpaper(
                         scene = scene,
                         modifier = Modifier.fillMaxSize(),
                         sunColor = sunColor,
                         sunAlpha = sunAlpha,
+                        night = night,
                         skyFx = if (condition != null) ({ frame; fx.drawSky(this, scene.sun) }) else null,
                         airFx = if (condition != null) ({ frame; fx.drawAir(this) }) else null,
                     ) {
@@ -450,7 +462,7 @@ private fun ProfilePill(name: String, active: Boolean, onFocus: () -> Unit, onCl
         horizontalArrangement = Arrangement.spacedBy(12.px),
     ) {
         Box(
-            Modifier.size(40.px).clip(CircleShape).background(if (active) Ink.Bg else Color(0x1FFFFFFF)),
+            Modifier.size(40.px).clip(CircleShape).background(if (active) Ink.Bg else Ink.LineSoft),
             contentAlignment = Alignment.Center,
         ) { Mono(name.take(1), 20, color = Ink.Paper, tracking = 0, bold = true) }
         Mono(name, 20, color = if (active) Ink.Bg else Ink.Grey)
@@ -537,7 +549,7 @@ private fun Hint(up: Boolean, text: String) {
             .padding(top = 8.px)
             .height(48.px)
             .clip(shape)
-            .border(1.px, Color(0x29FFFFFF), shape)
+            .border(1.px, Ink.LineSoft, shape)
             .padding(horizontal = 22.px),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.px),
@@ -625,6 +637,18 @@ private fun Shelf(
 }
 
 /** "S4 E7 · 24 min left · ends 21:27", from what the app told us. */
+/** "just now", "12 min ago", "3 h ago", "yesterday", "4 days ago". */
+private fun ago(at: Long): String {
+    val mins = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(0)
+    return when {
+        mins < 1 -> "just now"
+        mins < 60 -> "$mins min ago"
+        mins < 24 * 60 -> "${mins / 60} h ago"
+        mins < 48 * 60 -> "yesterday"
+        else -> "${mins / (24 * 60)} days ago"
+    }
+}
+
 private fun metaLine(item: HistoryItem, now: LocalDateTime, clock24: Boolean): String {
     val parts = mutableListOf<String>()
     item.subtitle?.let { parts += it }
@@ -745,8 +769,24 @@ private fun ShelfArea(
     val music = remember(apps) { apps.filter { it.isMusic }.map { it.packageName }.toSet() }
     val appsByPkg = remember(apps) { apps.associateBy { it.packageName } }
     val shows = { pkg: String -> if (selectedApp != null) pkg == selectedApp.packageName else pkg !in music }
+    // Dock apps that have never told Ridge what they play get a plain "opened" card instead.
+    val watched = remember(history) { history.filter { !it.isOpened }.map { it.packageName }.toSet() }
+    val dockPkgs = remember(dock) { dock.map { it.packageName }.toSet() }
     val cards = (
-        history.filter { !it.finished && shows(it.packageName) }.map { item ->
+        history.filter { it.isOpened && it.packageName in dockPkgs && it.packageName !in watched && shows(it.packageName) }.map { item ->
+            ShelfCard(
+                key = "o/${item.packageName}",
+                packageName = item.packageName,
+                title = appsByPkg[item.packageName]?.label ?: item.packageName,
+                meta = "Opened " + ago(item.updatedAt) + " · carry on in the app",
+                artPath = null,
+                progress = 0f,
+                badge = null,
+                updatedAt = item.updatedAt,
+                open = { onResume(item) },
+            )
+        } +
+        history.filter { !it.isOpened && !it.finished && shows(it.packageName) }.map { item ->
             ShelfCard(
                 key = "h/${item.packageName}/${item.title}",
                 packageName = item.packageName,

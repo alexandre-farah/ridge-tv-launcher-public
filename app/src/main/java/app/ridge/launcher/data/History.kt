@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * One thing a profile was watching or listening to, recorded from the app's media session.
  * Keyed by profile, app and title, so playing it again updates the same card.
+ * An empty title marks "Ridge opened this app" instead (see [isOpened]).
  */
 @Entity(tableName = "history", primaryKeys = ["profileId", "packageName", "title"])
 data class HistoryItem(
@@ -30,6 +31,16 @@ data class HistoryItem(
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     /** Nearly done counts as finished and drops off the shelf. */
     val finished: Boolean get() = durationMs > 0 && progress >= 0.95f
+    /**
+     * When Ridge last opened the app, not a show. Apps that publish no media session (Channel 4, ITVX)
+     * get a plain "opened" card from this, which opens the app at its own continue-watching row.
+     */
+    val isOpened: Boolean get() = title.isEmpty()
+
+    companion object {
+        fun opened(profileId: String, pkg: String, at: Long) =
+            HistoryItem(profileId, pkg, title = "", subtitle = null, artPath = null, positionMs = 0, durationMs = 0, updatedAt = at)
+    }
 }
 
 @Dao

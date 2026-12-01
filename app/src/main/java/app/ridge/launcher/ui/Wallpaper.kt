@@ -1,16 +1,9 @@
 package app.ridge.launcher.ui
 
+import android.content.Context
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import kotlin.math.max
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,86 +13,130 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.roundToInt
 
-/** One filled shape (SceneShape) on the 1920 x 1080 scene grid. */
-class SceneShape(val path: Path, val color: Color)
+/**
+ * One layer of a scene on the 1920 x 1080 grid: a filled path with a vertical gradient. [clip] layers
+ * (shadow faces) only draw inside the layer before them. [role] "haze" thins out at night, "lights"
+ * (windows) glow at night; other layers darken and cool at night.
+ */
+class SceneLayer(val path: Path, val brush: Brush, val alpha: Float, val clip: Boolean, val role: String?)
 
 class Glint(val x: Float, val y: Float, val w: Float, val h: Float, val alpha: Float)
 
 /**
- * A layered scene: sky, then the back layer (with the sun), then the clock, then the front layers that
- * cover the bottom of the digits. Shapes and colours match design/mockup.html.
+ * A layered scene: sky, sun and halo, the back layers, then the clock, then the front layers that cover
+ * the bottom of the digits. The art comes from tools/scenes.py (assets/scenes/<id>.json).
  */
 class Scene(
     val id: String,
     val label: String,
     val sky: List<Color>,
     val sun: Offset,
-    val back: List<SceneShape>,
-    val front: List<SceneShape>,
-    val glints: List<Glint> = emptyList(),
+    val sunRadius: Float,
+    val back: List<SceneLayer>,
+    val front: List<SceneLayer>,
+    val glints: List<Glint>,
 )
 
 object Scenes {
-    private fun sky(a: Long, b: Long, c: Long, d: Long) = listOf(Color(a), Color(b), Color(c), Color(d))
+    private val ORDER = listOf("mountains", "dunes", "skyline", "sea")
 
-    /** Step outline for skylines: each pair is (width, top y), left to right. */
-    private fun steps(vararg segs: Pair<Int, Int>): String {
-        var x = 0
-        val sb = StringBuilder("M0 1080")
-        for ((w, y) in segs) { sb.append(" L$x $y L${x + w} $y"); x += w }
-        return sb.append(" L$x 1080 Z").toString()
+    /** Read once from assets (HomeActivity calls [load] before anything draws). */
+    var all: List<Scene> = emptyList()
+        private set
+
+    fun load(context: Context) {
+        if (all.isNotEmpty()) return
+        all = ORDER.mapNotNull { id ->
+            runCatching {
+                parse(JSONObject(context.assets.open("scenes/$id.json").bufferedReader().use { it.readText() }))
+            }.getOrNull()
+        }
     }
 
-    val all: List<Scene> by lazy {
-        listOf(
-            Scene(
-                "mountains", "Mountains", sky(0xFF1E2023, 0xFF3A3B3D, 0xFF77736C, 0xFF2A2B2D), Offset(1520f, 300f),
-                back = listOf(SceneShape(svg("M0 560 L180 470 L330 520 L520 380 L690 470 L860 330 L1040 450 L1230 360 L1420 470 L1600 400 L1780 480 L1920 430 L1920 1080 L0 1080 Z"), Color(0xFF4A4B4D))),
-                front = listOf(
-                    SceneShape(svg("M0 720 L240 610 L420 660 L640 470 L760 540 L900 440 L1010 505 L1180 460 L1320 560 L1500 520 L1700 640 L1920 590 L1920 1080 L0 1080 Z"), Color(0xFF232427)),
-                    SceneShape(svg("M0 860 L300 780 L560 840 L900 760 L1240 830 L1560 770 L1920 840 L1920 1080 L0 1080 Z"), Color(0xFF0A0A0A)),
-                ),
-            ),
-            Scene(
-                "dunes", "Dunes", sky(0xFF221F1C, 0xFF4A423A, 0xFF857767, 0xFF2A2521), Offset(400f, 310f),
-                back = listOf(SceneShape(svg("M0 470 Q300 360 620 430 T1240 400 T1920 420 L1920 1080 L0 1080 Z"), Color(0xFF5E554B))),
-                front = listOf(
-                    SceneShape(svg("M0 590 Q400 420 820 455 T1600 450 T1920 500 L1920 1080 L0 1080 Z"), Color(0xFF2E2925)),
-                    SceneShape(svg("M0 880 Q480 780 960 850 T1920 820 L1920 1080 L0 1080 Z"), Color(0xFF0A0A0A)),
-                ),
-            ),
-            Scene(
-                "skyline", "Skyline", sky(0xFF1C1E24, 0xFF34363E, 0xFF6E6A66, 0xFF26272B), Offset(1520f, 300f),
-                back = listOf(SceneShape(svg(steps(120 to 470, 80 to 430, 140 to 455, 60 to 380, 110 to 440, 160 to 465, 70 to 400, 130 to 450, 90 to 420, 150 to 460, 60 to 350, 100 to 430, 140 to 450, 80 to 410, 120 to 440, 110 to 470, 90 to 445, 110 to 430)), Color(0xFF45464B))),
-                front = listOf(
-                    SceneShape(svg(steps(160 to 560, 120 to 500, 90 to 450, 140 to 470, 70 to 425, 130 to 460, 110 to 440, 150 to 480, 80 to 430, 120 to 455, 100 to 425, 140 to 465, 90 to 445, 130 to 490, 100 to 520, 190 to 560)), Color(0xFF222327)),
-                    SceneShape(svg(steps(400 to 830, 300 to 860, 500 to 840, 400 to 870, 320 to 845)), Color(0xFF0A0A0A)),
-                ),
-            ),
-            Scene(
-                "sea", "Sea", sky(0xFF1E2124, 0xFF3B3E41, 0xFF7C7A74, 0xFF2A2C2F), Offset(1520f, 330f),
-                back = listOf(SceneShape(svg("M0 1080 L0 430 L160 385 L300 375 L440 410 L600 460 L1920 460 L1920 1080 Z"), Color(0xFF4A4B4D))),
-                front = listOf(
-                    SceneShape(svg("M0 455 L1920 455 L1920 1080 L0 1080 Z"), Color(0xFF26292C)),
-                    SceneShape(svg("M0 860 Q240 820 480 860 T960 860 T1440 860 T1920 860 L1920 1080 L0 1080 Z"), Color(0xFF0A0A0A)),
-                ),
-                glints = listOf(Glint(1462f, 478f, 116f, 5f, .7f), Glint(1482f, 504f, 76f, 4f, .5f), Glint(1500f, 534f, 40f, 3f, .35f)),
-            ),
+    fun byId(id: String): Scene? = all.firstOrNull { it.id == id } ?: all.firstOrNull()
+
+    private fun color(v: Long) = Color(v.toInt())
+
+    private fun layers(a: JSONArray): List<SceneLayer> = (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        val y0 = o.getDouble("y0").toFloat()
+        val y1 = o.getDouble("y1").toFloat()
+        SceneLayer(
+            path = svg(o.getString("d")),
+            brush = Brush.verticalGradient(listOf(color(o.getLong("top")), color(o.getLong("bottom"))), startY = y0, endY = y1),
+            alpha = o.optDouble("alpha", 1.0).toFloat(),
+            clip = o.optBoolean("clip", false),
+            role = o.optString("role").takeIf { it.isNotEmpty() },
         )
     }
 
-    fun byId(id: String): Scene = all.firstOrNull { it.id == id } ?: all.first()
+    private fun parse(o: JSONObject): Scene {
+        val sky = o.getJSONArray("sky")
+        val sun = o.getJSONArray("sun")
+        val glints = o.getJSONArray("glints")
+        return Scene(
+            id = o.getString("id"),
+            label = o.getString("label"),
+            sky = (0 until sky.length()).map { color(sky.getLong(it)) },
+            sun = Offset(sun.getDouble(0).toFloat(), sun.getDouble(1).toFloat()),
+            sunRadius = o.optDouble("sunR", 44.0).toFloat(),
+            back = layers(o.getJSONArray("back")),
+            front = layers(o.getJSONArray("front")),
+            glints = (0 until glints.length()).map { i ->
+                val g = glints.getJSONArray(i)
+                Glint(g.getDouble(0).toFloat(), g.getDouble(1).toFloat(), g.getDouble(2).toFloat(), g.getDouble(3).toFloat(), g.getDouble(4).toFloat())
+            },
+        )
+    }
 }
 
-/** Parses the subset of SVG path syntax the scenes use: absolute M, L, Q, T and Z. */
+/**
+ * Solid wallpapers in Nothing's palette: three darks, two lights (the home screen turns to black ink on
+ * those) and the household's accent colour.
+ */
+object Solids {
+    class Solid(val id: String, val label: String, val color: Color?)
+
+    const val PREFIX = "solid:"
+    val all = listOf(
+        Solid("${PREFIX}black", "Black", Color(0xFF000000)),
+        Solid("${PREFIX}carbon", "Carbon", Color(0xFF141414)),
+        Solid("${PREFIX}graphite", "Graphite", Color(0xFF2B2B2B)),
+        Solid("${PREFIX}silver", "Silver", Color(0xFFD6D6D4)),
+        Solid("${PREFIX}white", "White", Color(0xFFF4F4F2)),
+        Solid("${PREFIX}accent", "Accent", null),
+    )
+
+    fun byId(id: String): Solid? = all.firstOrNull { it.id == id }
+
+    /** The solid's colour; the Accent solid follows the accent chosen in Style. */
+    fun colorOf(s: Solid, accent: Color): Color = s.color ?: accent
+
+    /** Light enough that the home screen should use black ink. */
+    fun isLight(c: Color): Boolean = c.luminance() > 0.4f
+}
+
+/** Parses the SVG path subset the scenes use: absolute M, L, C, Q, T and Z. */
 fun svg(d: String): Path {
-    val tokens = Regex("[MLQTZ]|-?\\d+(?:\\.\\d+)?").findAll(d).map { it.value }.toList()
+    val tokens = Regex("[MLCQTZ]|-?\\d+(?:\\.\\d+)?").findAll(d).map { it.value }.toList()
     val path = Path()
     var i = 0
     var cmd = 'M'
@@ -111,8 +148,12 @@ fun svg(d: String): Path {
         val t = tokens[i]
         if (t[0].isLetter()) { cmd = t[0]; i++; if (cmd == 'Z') { path.close(); lastWasQuad = false; continue } }
         when (cmd) {
-            'M' -> { cx = num(); cy = num(); path.moveTo(cx, cy); lastWasQuad = false }
+            'M' -> { cx = num(); cy = num(); path.moveTo(cx, cy); lastWasQuad = false; cmd = 'L' }
             'L' -> { cx = num(); cy = num(); path.lineTo(cx, cy); lastWasQuad = false }
+            'C' -> {
+                val x1 = num(); val y1 = num(); val x2 = num(); val y2 = num()
+                cx = num(); cy = num(); path.cubicTo(x1, y1, x2, y2, cx, cy); lastWasQuad = false
+            }
             'Q' -> { qx = num(); qy = num(); cx = num(); cy = num(); path.quadraticTo(qx, qy, cx, cy); lastWasQuad = true }
             'T' -> {
                 val nx = if (lastWasQuad) 2 * cx - qx else cx
@@ -123,6 +164,30 @@ fun svg(d: String): Path {
         }
     }
     return path
+}
+
+/** Night settles over the landscape as this cool near-black, at up to half strength. */
+private val NightShade = Color(0xFF04060C)
+
+private fun DrawScope.drawLayers(layers: List<SceneLayer>, night: Float) {
+    var body: Path? = null
+    for (l in layers) {
+        val alpha = when (l.role) {
+            "haze" -> l.alpha * (1f - 0.7f * night)
+            "lights" -> l.alpha * (0.25f + 0.75f * night)
+            else -> l.alpha
+        }
+        val prev = body
+        if (l.clip && prev != null) {
+            clipPath(prev) { drawPath(l.path, l.brush, alpha = alpha) }
+        } else {
+            drawPath(l.path, l.brush, alpha = alpha)
+        }
+        if (!l.clip && l.role == null) {
+            body = l.path
+            if (night > 0f) drawPath(l.path, NightShade, alpha = 0.5f * night)
+        }
+    }
 }
 
 private inline fun DrawScope.onGrid(block: DrawScope.() -> Unit) =
@@ -185,10 +250,12 @@ fun PhotoWallpaper(
     }
 }
 
+
 /**
  * The full wallpaper with [clock] drawn between the back and front layers.
  * [sunColor] and [sunAlpha] follow the weather (dimmed in fog, hidden in rain, a white moon at night);
- * [skyFx] draws behind the landscape and [airFx] in front of it.
+ * [night] (0 to 1) darkens the landscape, thins the haze and lights the windows; [skyFx] draws behind the
+ * landscape and [airFx] in front of it.
  */
 @Composable
 fun Wallpaper(
@@ -196,6 +263,7 @@ fun Wallpaper(
     modifier: Modifier = Modifier,
     sunColor: Color = Ink.Accent,
     sunAlpha: Float = 1f,
+    night: Float = 0f,
     skyFx: (DrawScope.() -> Unit)? = null,
     airFx: (DrawScope.() -> Unit)? = null,
     clock: @Composable () -> Unit = {},
@@ -207,19 +275,36 @@ fun Wallpaper(
         if (skyFx != null) Canvas(Modifier.fillMaxSize().graphicsLayer(), onDraw = skyFx)
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             onGrid {
-                drawCircle(sunColor.copy(alpha = sunAlpha), radius = 46f, center = scene.sun)
-                scene.back.forEach { drawPath(it.path, it.color) }
+                val r = scene.sunRadius
+                drawCircle(
+                    Brush.radialGradient(listOf(sunColor.copy(alpha = 0.26f * sunAlpha), Color.Transparent), scene.sun, r * 5),
+                    radius = r * 5, center = scene.sun,
+                )
+                drawCircle(sunColor.copy(alpha = sunAlpha), radius = r, center = scene.sun)
+                drawLayers(scene.back, night)
             }
         }
         Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) { clock() }
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             onGrid {
-                scene.front.forEach { drawPath(it.path, it.color) }
+                drawLayers(scene.front, night)
                 scene.glints.forEach {
                     drawRoundRect(sunColor.copy(alpha = it.alpha * sunAlpha), Offset(it.x, it.y), Size(it.w, it.h), CornerRadius(it.h / 2))
                 }
             }
         }
+        if (airFx != null) Canvas(Modifier.fillMaxSize().graphicsLayer(), onDraw = airFx)
+    }
+}
+
+/** A solid wallpaper: the colour, a very soft vignette and the clock; rain and snow still fall over it. */
+@Composable
+fun SolidWallpaper(color: Color, modifier: Modifier = Modifier, airFx: (DrawScope.() -> Unit)? = null, clock: @Composable () -> Unit = {}) {
+    Box(modifier.background(color)) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x29000000)), center, size.maxDimension * 0.75f))
+        }
+        clock()
         if (airFx != null) Canvas(Modifier.fillMaxSize().graphicsLayer(), onDraw = airFx)
     }
 }

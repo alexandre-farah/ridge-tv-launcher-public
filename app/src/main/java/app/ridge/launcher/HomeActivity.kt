@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import app.ridge.launcher.data.Condition
 import app.ridge.launcher.data.Sky
 import app.ridge.launcher.ui.RidgeApp
+import app.ridge.launcher.ui.Scenes
 
 /** The home screen. Registered for MAIN with HOME, DEFAULT and LEANBACK_LAUNCHER. */
 class HomeActivity : ComponentActivity() {
@@ -23,6 +24,7 @@ class HomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readPreview(intent)
+        Scenes.load(this)
         setContent { RidgeApp(vm, homePresses, previewSky, debugStyle) }
     }
 

@@ -45,18 +45,28 @@ import app.ridge.launcher.R
 
 /** Design tokens from docs/DESIGN.md. */
 object Ink {
-    val Bg = Color(0xFF0A0A0A)
-    val Paper = Color(0xFFF2F2F0)
-    val Grey = Color(0xFFB9B7B1)
-    val Muted = Color(0xFF8A8A87)
+    /**
+     * True on a light wallpaper (Silver, White, a light accent): the home screen switches to black ink,
+     * as Nothing OS's light theme does. Settings and All apps stay dark (RidgeApp turns this off for them).
+     */
+    val lightState = mutableStateOf(false)
+    private val light: Boolean get() = lightState.value
+
+    val Bg: Color get() = if (light) Color(0xFFF4F4F2) else Color(0xFF0A0A0A)
+    val Paper: Color get() = if (light) Color(0xFF111111) else Color(0xFFF2F2F0)
+    val Grey: Color get() = if (light) Color(0xFF4A4A47) else Color(0xFFB9B7B1)
+    val Muted: Color get() = if (light) Color(0xFF6E6E6A) else Color(0xFF8A8A87)
     /** The household's accent (Settings, Style). Reading it in composition or drawing follows changes live. */
     val accentState = mutableStateOf(Color(0xFFFF3B1F))
     val Accent: Color get() = accentState.value
-    val Glass = Color(0xB8141415)            // rgba(20,20,21,.72)
-    val Line = Color(0x38FFFFFF)             // rgba(255,255,255,.22)
-    val LineSoft = Color(0x1FFFFFFF)         // rgba(255,255,255,.12)
-    val PillGroup = Color(0x8C0A0A0A)        // rgba(10,10,10,.55)
-    val PillLine = Color(0x2EFFFFFF)         // rgba(255,255,255,.18)
+    val Glass: Color get() = if (light) Color(0x99FFFFFF) else Color(0xB8141415)        // rgba(20,20,21,.72)
+    /** Behind Glyph, Dot and Colour icons. */
+    val IconGlass: Color get() = if (light) Color(0xB3FFFFFF) else Color(0xE6151516)
+    val Line: Color get() = if (light) Color(0x38000000) else Color(0x38FFFFFF)         // rgba(255,255,255,.22)
+    val LineSoft: Color get() = if (light) Color(0x1F000000) else Color(0x1FFFFFFF)     // rgba(255,255,255,.12)
+    val PillGroup: Color get() = if (light) Color(0x8CFFFFFF) else Color(0x8C0A0A0A)    // rgba(10,10,10,.55)
+    val PillLine: Color get() = if (light) Color(0x2E000000) else Color(0x2EFFFFFF)     // rgba(255,255,255,.18)
+    val Dots: Color get() = if (light) Color(0x14000000) else Color(0x12FFFFFF)
 }
 
 val Doto = FontFamily(
@@ -167,7 +177,7 @@ fun DotGrid(modifier: Modifier = Modifier) {
             while (x < size.width) { points.add(Offset(x, y)); x += step }
             y += step
         }
-        drawPoints(points, PointMode.Points, Color(0x12FFFFFF), strokeWidth = dot, cap = StrokeCap.Round)
+        drawPoints(points, PointMode.Points, Ink.Dots, strokeWidth = dot, cap = StrokeCap.Round)
     }
 }
 

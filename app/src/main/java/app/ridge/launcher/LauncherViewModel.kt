@@ -73,9 +73,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             historyItems.collectLatest { items ->
                 withContext(Dispatchers.IO) {
                     val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
-                    val finished = items.filter { it.finished && it.updatedAt > cutoff }.distinctBy { it.title }.take(6)
+                    val finished = items.filter { !it.isOpened && it.finished && it.updatedAt > cutoff }.distinctBy { it.title }.take(6)
                     _upNext.value = finished.mapNotNull { UpNext.next(getApplication(), it) }
-                    val missing = items.filter { !it.finished && it.artPath == null }.distinctBy { it.title }.take(8)
+                    val missing = items.filter { !it.isOpened && !it.finished && it.artPath == null }.distinctBy { it.title }.take(8)
                     _artFallback.value = missing.mapNotNull { i -> UpNext.episodeArt(getApplication(), i)?.let { i.title to it } }.toMap()
                 }
             }
@@ -130,7 +130,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun searchPlaces(query: String): List<PlaceResult> = withContext(Dispatchers.IO) { OpenMeteo.search(query) }
 
     fun launch(packageName: String) {
-        Apps.launch(getApplication(), packageName)
+        if (!Apps.launch(getApplication(), packageName)) return
+        // Note the opening for the active profile, for apps that never tell Ridge what they play.
+        val profile = settings.value?.activeProfileId ?: return
+        if (apps.value.firstOrNull { it.packageName == packageName }?.isMusic == true) return
+        viewModelScope.launch(Dispatchers.IO) { history.upsert(HistoryItem.opened(profile, packageName, System.currentTimeMillis())) }
     }
 
     /** Resume a card: the app's own "what's playing" intent while we still hold it, otherwise open the app. */

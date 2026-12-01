@@ -90,5 +90,5 @@ private fun DotIcon(dots: FloatArray, color: Color, modifier: Modifier) {
 fun iconBackground(focused: Boolean): Color = when {
     LocalIconStyle.current == "original" -> if (focused) Ink.Paper else Ink.Glass
     focused -> Ink.Paper
-    else -> Color(0xE6151516)
+    else -> Ink.IconGlass
 }

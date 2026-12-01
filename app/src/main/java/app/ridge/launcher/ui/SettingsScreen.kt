@@ -451,7 +451,7 @@ private fun AppTile(app: LaunchableApp, status: String, inDock: Boolean, modifie
 @Composable
 private fun WallpaperSection(settings: LauncherSettings, onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit, first: FocusRequester, photo: Photo?) {
     val context = LocalContext.current
-    Heading("Wallpaper", "Scenes are drawn in layers so the clock sits behind the landscape. Photos change with the time of day and the weather.")
+    Heading("Wallpaper", "Scenes are drawn in layers so the clock sits behind the landscape. Photos change with the time of day and the weather. Solids are plain colours.")
     Row(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.px)) {
         Scenes.all.forEachIndexed { i, scene ->
             SceneThumb(scene, on = settings.wallpaper == scene.id, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier, onClick = { onUpdate { it.copy(wallpaper = scene.id) } })
@@ -461,6 +461,19 @@ private fun WallpaperSection(settings: LauncherSettings, onUpdate: ((LauncherSet
             on = settings.wallpaper == Photos.WALLPAPER_ID,
             onClick = { onUpdate { it.copy(wallpaper = Photos.WALLPAPER_ID) } },
         )
+    }
+    Spacer(Modifier.height(28.px))
+    Mono("Solid colours", 16, color = Ink.Muted)
+    Spacer(Modifier.height(16.px))
+    Row(Modifier.padding(6.px).focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.px)) {
+        Solids.all.forEach { solid ->
+            SolidThumb(
+                color = Solids.colorOf(solid, Color(settings.accent)),
+                label = solid.label,
+                on = settings.wallpaper == solid.id,
+                onClick = { onUpdate { it.copy(wallpaper = solid.id) } },
+            )
+        }
     }
     if (photo != null) {
         val credit = remember(photo) { Photos.credit(context, photo) }
@@ -480,6 +493,37 @@ private fun WallpaperSection(settings: LauncherSettings, onUpdate: ((LauncherSet
         Pill("Off", on = !settings.weatherEffects, onClick = { onUpdate { it.copy(weatherEffects = false) } })
     }
     Para("Rain, snow, fog, sun rays and stars follow the weather where you live. On Photos, rain, snow and mist fall over the picture.", size = 15)
+}
+
+@Composable
+private fun SolidThumb(color: Color, label: String, on: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(14.px)
+    val ink = if (Solids.isLight(color)) Color(0xFF111111) else Color(0xFFF2F2F0)
+    Column(
+        Modifier.width(150.px).clickable(interactionSource = source, indication = null, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(12.px),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(84.px)
+                .clip(shape)
+                .background(color)
+                .border(
+                    width = if (focused) 4.px else 2.px,
+                    color = when { focused -> Ink.Accent; on -> Ink.Paper; else -> Ink.LineSoft },
+                    shape = shape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) { Mono("09:03", 22, color = ink, bold = true) }
+        // Narrow tiles: "In use" goes on its own line so the name isn't cut off.
+        Column(verticalArrangement = Arrangement.spacedBy(4.px)) {
+            Mono(label, 14, color = if (on) Ink.Paper else Ink.Grey, tracking = 1.5)
+            if (on) Mono("In use", 12, color = Ink.Paper, tracking = 1.5)
+        }
+    }
 }
 
 @Composable

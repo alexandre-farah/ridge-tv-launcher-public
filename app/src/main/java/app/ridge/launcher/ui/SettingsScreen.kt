@@ -94,6 +94,8 @@ fun SettingsScreen(
     onCheckMediaAccess: () -> Unit,
     onClearHistory: () -> Unit,
     onOpenTvSettings: () -> Unit,
+    homeButton: Boolean,
+    onOpenAccessibility: () -> Unit,
     onClose: () -> Unit,
 ) {
     var section by remember { mutableIntStateOf(0) }
@@ -164,7 +166,7 @@ fun SettingsScreen(
                     4 -> StyleSection(settings, dock, onUpdate, firstControl)
                     5 -> ClockSection(settings, onUpdate, firstControl)
                     6 -> KeepWatchingSection(mediaAccess, onCheckMediaAccess, firstControl, settings, dock, onUpdate, onClearHistory)
-                    TV_SETTINGS -> TvSettingsSection(onOpenTvSettings, firstControl)
+                    TV_SETTINGS -> TvSettingsSection(onOpenTvSettings, firstControl, homeButton, onOpenAccessibility, onCheckMediaAccess)
                 }
             }
         }
@@ -802,13 +804,123 @@ private fun KeepWatchingSection(
 // ---------------------------------------------------------------- TV settings
 
 @Composable
-private fun TvSettingsSection(onOpen: () -> Unit, first: FocusRequester) {
+private fun TvSettingsSection(onOpen: () -> Unit, first: FocusRequester, homeButton: Boolean, onOpenAccessibility: () -> Unit, onCheck: () -> Unit) {
     Heading("TV settings", "The TV's own Android settings: network, display and sound, apps, accessibility, developer options and more.")
     SettingRow {
         Sans("Android TV settings", 28, Modifier.weight(1f), weight = FontWeight.Medium)
         Pill("Open", modifier = Modifier.focusRequester(first), onClick = onOpen)
     }
     Para("Press Back or Home to come back to Ridge.", size = 15)
+    Spacer(Modifier.height(24.px))
+    HomeButtonRows(homeButton, onOpenAccessibility, onCheck, null)
+}
+
+/** Whether the remote's Home button opens Ridge, and how to switch it on (no computer needed). */
+@Composable
+private fun HomeButtonRows(on: Boolean, onOpenAccessibility: () -> Unit, onCheck: () -> Unit, first: FocusRequester?) {
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Home button opens Ridge", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Box(Modifier.size(12.px).clip(CircleShape).background(if (on) Ink.Paper else Ink.Accent))
+        Mono(if (on) "On" else "Off", 20, color = Ink.Grey)
+        Spacer(Modifier.width(16.px))
+        Pill("Accessibility settings", modifier = if (first != null) Modifier.focusRequester(first) else Modifier, onClick = onOpenAccessibility)
+        Pill("Check again", onClick = onCheck)
+    }
+    if (!on) {
+        Para("Google TV sends the Home button to its own home screen. To make it open Ridge: Accessibility settings › Ridge Home button › On. It only notices when the TV's own home screen opens; it reads nothing on screen.", color = Ink.Grey, size = 15)
+    }
+}
+
+// ---------------------------------------------------------------- First run
+
+private val FIRST_RUN_STEPS = listOf("Profiles", "Location", "Dock", "Home button", "Keep watching")
+
+/**
+ * The first-run walkthrough: five steps, each the same screen as its Settings section, each skippable.
+ * Skipped steps keep the defaults (one "Home" profile, weather off, the first few video apps in the dock).
+ * [onFinish] marks it done; Settings changes everything later.
+ */
+@Composable
+fun FirstRunScreen(
+    settings: LauncherSettings,
+    apps: List<LaunchableApp>,
+    dock: List<LaunchableApp>,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onAsk: (label: String, initial: String, onDone: (String) -> Unit) -> Unit,
+    onSearchPlaces: suspend (String) -> List<PlaceResult>,
+    onChoosePlace: (PlaceResult) -> Unit,
+    mediaAccess: Boolean,
+    onCheck: () -> Unit,
+    homeButton: Boolean,
+    onOpenAccessibility: () -> Unit,
+    onFinish: () -> Unit,
+) {
+    var step by remember { mutableIntStateOf(0) }
+    var moving by remember { mutableStateOf<Int?>(null) }
+    val next = remember { FocusRequester() }
+    val firstControl = remember { FocusRequester() }
+    val last = step == FIRST_RUN_STEPS.lastIndex
+    fun advance() { if (last) onFinish() else { step++; moving = null } }
+
+    // Each step starts on Next; Right goes into the step's controls.
+    LaunchedEffect(step) { withFrameNanos { }; runCatching { next.requestFocus() } }
+    BackHandler {
+        when {
+            moving != null -> moving = null
+            step > 0 -> step--
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Ink.Bg)
+            .focusProperties { exit = { FocusRequester.Cancel } }
+            .focusGroup(),
+    ) {
+        DotGrid()
+        Column(Modifier.padding(start = 96.px, top = 64.px).width(420.px)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.px)) {
+                Box(Modifier.size(10.px).clip(CircleShape).background(Ink.Accent))
+                Mono("Welcome to Ridge", 22)
+            }
+            Spacer(Modifier.height(36.px))
+            Para("A few steps to set up this TV. Skip any of them; everything is in Settings later.", size = 15)
+            Spacer(Modifier.height(36.px))
+            FIRST_RUN_STEPS.forEachIndexed { i, name ->
+                Row(Modifier.height(48.px), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.px)) {
+                    Mono("${i + 1}", 18, color = if (i == step) Ink.Accent else Ink.Muted, bold = true)
+                    Mono(name, 20, color = when { i == step -> Ink.Paper; i < step -> Ink.Grey; else -> Ink.Muted })
+                }
+            }
+            Spacer(Modifier.height(40.px))
+            Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(16.px)) {
+                Pill(if (last) "Done" else "Next", on = true, modifier = Modifier.focusRequester(next), onClick = { advance() })
+                if (!last) Pill("Skip", onClick = { advance() })
+            }
+        }
+        Box(Modifier.padding(start = 552.px, top = 64.px, bottom = 64.px).width(1.px).fillMaxHeight().background(Color(0x1AFFFFFF)))
+        Box(
+            Modifier
+                .padding(start = 616.px, top = 58.px, end = 90.px, bottom = 64.px)
+                .fillMaxSize()
+                .focusGroup(),
+        ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(6.px)) {
+                val back = { runCatching { next.requestFocus() }; Unit }
+                when (step) {
+                    0 -> ProfilesSection(settings, onUpdate, onAsk, back, firstControl)
+                    1 -> WeatherSection(settings, onUpdate, onAsk, onSearchPlaces, onChoosePlace, firstControl)
+                    2 -> DockSection(apps, dock, moving, { moving = it }, onUpdate, firstControl)
+                    3 -> {
+                        Heading("Home button", "Make the remote's Home button open Ridge instead of Google TV's home screen.")
+                        HomeButtonRows(homeButton, onOpenAccessibility, onCheck, firstControl)
+                    }
+                    else -> KeepWatchingSection(mediaAccess, onCheck, firstControl, settings, dock, onUpdate, {})
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- Style

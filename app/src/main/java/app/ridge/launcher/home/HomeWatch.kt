@@ -44,5 +44,11 @@ class HomeWatch : AccessibilityService() {
             "com.google.android.leanbacklauncher",
         )
         const val COMPONENT = "app.ridge.launcher/app.ridge.launcher.home.HomeWatch"
+
+        /** True when "Ridge Home button" is on in the TV's accessibility settings. */
+        fun isOn(context: android.content.Context): Boolean {
+            val list = android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+            return list.split(':').any { it.equals(COMPONENT, ignoreCase = true) || it.equals("app.ridge.launcher/.home.HomeWatch", ignoreCase = true) }
+        }
     }
 }

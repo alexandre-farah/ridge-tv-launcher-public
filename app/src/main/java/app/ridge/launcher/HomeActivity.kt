@@ -24,7 +24,8 @@ class HomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readPreview(intent)
-        Scenes.load(this)
+        // Parsing the scene art takes a moment; the home screen draws the wallpaper as soon as it's ready.
+        Thread { Scenes.load(applicationContext) }.start()
         setContent { RidgeApp(vm, homePresses, previewSky, debugStyle) }
     }
 

@@ -1,6 +1,7 @@
 package app.ridge.launcher
 
 import app.ridge.launcher.media.MusicMode
+import app.ridge.launcher.home.HomeWatch
 import android.app.ActivityOptions
 import android.app.Application
 import android.content.Intent
@@ -51,6 +52,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _weather = MutableStateFlow<WeatherReading?>(null)
     val weather: StateFlow<WeatherReading?> = _weather.asStateFlow()
+
+    private val _homeButton = MutableStateFlow(HomeWatch.isOn(app))
+    /** Whether the remote's Home button opens Ridge (Settings, TV settings; the walkthrough). */
+    val homeButton: StateFlow<Boolean> = _homeButton.asStateFlow()
 
     private val _mediaAccess = MutableStateFlow(MediaListener.isGranted(app))
     val mediaAccess: StateFlow<Boolean> = _mediaAccess.asStateFlow()
@@ -116,6 +121,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshMediaAccess() {
         _mediaAccess.value = MediaListener.isGranted(getApplication())
+        _homeButton.value = HomeWatch.isOn(getApplication())
     }
 
     fun update(transform: (LauncherSettings) -> LauncherSettings) {
@@ -178,6 +184,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The TV's own Android settings, for anything Ridge doesn't cover. */
+    /** The TV's accessibility settings, where "Ridge Home button" is switched on. */
+    fun openAccessibilitySettings() {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { getApplication<Application>().startActivity(intent) }.isFailure) openTvSettings()
+    }
+
     fun openTvSettings() {
         val intent = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { getApplication<Application>().startActivity(intent) }

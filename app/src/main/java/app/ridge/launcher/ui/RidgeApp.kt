@@ -32,6 +32,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
     val weather by vm.weather.collectAsStateWithLifecycle()
     val history by vm.historyItems.collectAsStateWithLifecycle()
     val mediaAccess by vm.mediaAccess.collectAsStateWithLifecycle()
+    val homeButton by vm.homeButton.collectAsStateWithLifecycle()
     val upNext by vm.upNext.collectAsStateWithLifecycle()
     val artFallback by vm.artFallback.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
@@ -68,7 +69,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
             // Settings and All apps keep the usual dark look.
             val solid = Solids.byId(s.wallpaper)
             val solidColor = solid?.let { Solids.colorOf(it, Color(s.accent)) }
-            val homeOnly = !showSettings && !showAllApps && request == null
+            val homeOnly = !showSettings && !showAllApps && request == null && s.firstRunDone
             val lightHome = homeOnly && solidColor != null && Solids.isLight(solidColor)
             val accentHome = homeOnly && solid?.color == null && solid != null
             SideEffect {
@@ -126,7 +127,27 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                     onCheckMediaAccess = vm::refreshMediaAccess,
                     onClearHistory = vm::clearHistory,
                     onOpenTvSettings = vm::openTvSettings,
+                    homeButton = homeButton,
+                    onOpenAccessibility = vm::openAccessibilitySettings,
                     onClose = { showSettings = false },
+                )
+            }
+            if (!s.firstRunDone) {
+                FirstRunScreen(
+                    settings = s,
+                    apps = apps,
+                    dock = dock,
+                    onUpdate = { transform ->
+                        vm.update { cur -> transform(if (cur.dock == null) cur.copy(dock = dock.map { it.packageName }) else cur) }
+                    },
+                    onAsk = { label, initial, onDone -> request = TextRequest(label, initial, onDone) },
+                    onSearchPlaces = vm::searchPlaces,
+                    onChoosePlace = vm::choosePlace,
+                    mediaAccess = mediaAccess,
+                    onCheck = vm::refreshMediaAccess,
+                    homeButton = homeButton,
+                    onOpenAccessibility = vm::openAccessibilitySettings,
+                    onFinish = { vm.update { it.copy(firstRunDone = true) } },
                 )
             }
             request?.let { TextEntryDialog(it, onDismiss = { request = null }) }

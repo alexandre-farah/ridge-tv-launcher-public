@@ -59,13 +59,14 @@ class Scene(
 object Scenes {
     private val ORDER = listOf("mountains", "dunes", "skyline", "sea")
 
-    /** Read once from assets (HomeActivity calls [load] before anything draws). */
-    var all: List<Scene> = emptyList()
-        private set
+    private val loaded = androidx.compose.runtime.mutableStateOf<List<Scene>>(emptyList())
+
+    /** Read once from assets, off the main thread (HomeActivity starts [load]); empty until then. */
+    val all: List<Scene> get() = loaded.value
 
     fun load(context: Context) {
-        if (all.isNotEmpty()) return
-        all = ORDER.mapNotNull { id ->
+        if (loaded.value.isNotEmpty()) return
+        loaded.value = ORDER.mapNotNull { id ->
             runCatching {
                 parse(JSONObject(context.assets.open("scenes/$id.json").bufferedReader().use { it.readText() }))
             }.getOrNull()

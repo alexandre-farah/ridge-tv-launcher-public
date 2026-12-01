@@ -151,10 +151,17 @@ Only one launcher's watch should be on at a time (setting the line above replace
 - **App package and listener names** for the ADB command, once the project exists.
 
 ## To do next (agreed 30 November 2026)
-Done on 30 November and 1 December: accent colour and clock fonts, Glyph, Dot, Colour and On colour icon styles from Lawnicons, All apps, skyline clock cut-outs with a "Clock behind scenery" switch, the dock focus bug and performance work (see Style and Performance below).
-1. **Gemini button** (see Next ideas).
-2. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
-3. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
+Done on 30 November and 1 December: accent colour and clock fonts, the icon styles (Lawnicons, minimal-tv-icons), All apps, skyline clock cut-outs, redesigned scenes with night versions, solid wallpapers with a light home screen, Prime Video titles, opened cards for Channel 4 and ITVX, Keep watching settings, long-press to remove a card, the Continue listening line, the dock focus bug and performance work.
+1. **Trakt library and "where to watch"** (agreed 1 December; mockups first, later). The household's main wish: their Trakt lists on the TV, and an easy choice of which app to watch each title in.
+   - *Library page:* Left from the first dock app opens it (mirroring Right for All apps). Tabs for each Trakt list (Watchlist first, then their own lists and liked lists), a poster grid, filters for Films or Shows and "On my apps".
+   - *Detail panel:* poster, year, runtime, summary; for shows the next episode from Trakt progress; "Watch in" buttons with each app's real icon, best first; "Remove from watchlist".
+   - *Where to watch:* Trakt gives IMDb and TMDB ids; TMDB's watch providers (JustWatch data, UK) say which services carry the title; Ridge shows only the installed ones. Stremio is always offered and opens the exact title by IMDb id. For other apps, test per app what lands closest (a search link, otherwise just the app) and label each button with what it does.
+   - *Needs:* a Trakt API app (client id and secret), a TMDB API key, sign-in per profile with Trakt's device code (trakt.tv/activate). Nothing leaves the TV until a profile signs in. Up next can then come from Trakt instead of TVmaze (see Next ideas).
+2. **Check the housekeeping on the TV** (built 1 December, not yet tried on a TV): the first-run walkthrough (Profiles, Location, Dock, Home button, Keep watching; each skippable; existing installs skip it), the Home button status and accessibility shortcut in Settings › TV settings, and the first load after an update (profile installer, scenes parsed off the main thread, icons built in parallel; it was about 4 seconds blank before).
+3. **A proper music widget** (agreed 1 December, for later). The Continue listening line isn't what the household wants: they want something like YouTube Music's phone widget, shown only after real listening. YouTube Music on Google TV has no widget of its own to host, no public API, and its media session sends songs without title or artist (the Data API has no "now playing" or history either). Plan:
+   - *A music card in YouTube Music's style:* the app's real icon, the last song's cover, "Recently played · 20 min ago", how long you listened; OK opens YouTube Music. It appears only after at least a minute of music in the last few hours. Detect music by what YouTube sends (a YouTube session with no title but a cover means YouTube Music; videos always have a title), not by which icon opened it. Confirm that pattern with several songs and videos first, and clear the test entries from 1 December.
+   - *Song names, opt-in:* while YouTube Music is open, Ridge's accessibility service reads the title and artist from its player screen, so the card can say "Disappears · John Maus". Off by default (Ridge would be reading another app's screen); check first that the player exposes the text.
+   - Not doing: unofficial YouTube Music APIs (against YouTube's terms, fragile, need the account's cookies on the TV).
 
 ## Performance (checked on the Google TV Streamer, 1 December 2026)
 - The TV's HDMI output was at 23.98 Hz (its default mode), so every menu, Ridge included, could only move 24 times a second. Setting the TV to a 60 Hz mode with "Match content frame rate" on fixes the judder everywhere; Ridge itself renders well within a frame (about 14 ms of GPU time).
@@ -173,16 +180,18 @@ Done on 30 November and 1 December: accent colour and clock fonts, Glyph, Dot, C
 - **Photo cut-outs** follow a skyline: in each column everything below the top of solid scenery is in front of the clock, smoothed and drawn with a crisp anti-aliased edge, with about 30% of the bottom row of digits covered. "Clock behind scenery" (on by default) can turn it off.
 
 ## Next ideas (from the household, 30 November 2026)
-- **Clock font choice.** Doto does not suit every wallpaper. Settings, Clock gets a few fonts that read well large (for example a clean sans, a thin display face and a monospaced one), shown live.
 - **Trakt.tv as the household library.** The household already scrobbles Stremio to Trakt. Idea: sign in once per profile with Trakt's device code flow (the TV shows a short code; you enter it at trakt.tv/activate on a phone), then use Trakt for:
   - *Up next* from Trakt's own progress (`/sync/playback` for paused items, `/users/me/watched/shows` plus `/shows/{id}/progress/watched` for the next episode), replacing the TVmaze lookups for anyone signed in. TVmaze stays as the fallback for profiles without Trakt.
   - *History from before Ridge*: everything Stremio scrobbled shows up straight away, not only what Ridge saw.
   - *Watchlist* as an optional shelf row ("Watchlist") with posters, opening the show in the app that has it where known (Stremio by IMDb id).
   - *Scrobbling* what Ridge records from other apps (Disney+, iPlayer, YouTube) back to Trakt, optional and off by default, so Trakt becomes the one library across apps.
   Artwork comes from TMDB ids that Trakt returns (needs a free TMDB key) or stays with the apps' own art. Needs a Trakt API app (client id and secret) registered for Ridge; tokens stored per profile in DataStore and refreshed. Privacy: nothing leaves the TV for a profile until it signs in.
-- **Gemini button.** An optional round button (on the dock or next to the gear, chosen in Settings) that opens the TV's assistant, as on the stock Google TV home: Gemini where the TV has it, otherwise Google Assistant. Likely route: the standard assist intent (`Intent.ACTION_ASSIST` / `ACTION_VOICE_COMMAND`), which the system routes to the TV's assistant (on this TV, `com.google.android.katniss`). Check on the Google TV Streamer which one opens Gemini and whether it listens straight away like the remote's mic button. Draw it in Ridge's own icon style; no hand-drawn Google logo.
-- **Accent colour choice.** The red ring around focused icons, the gear and other accents becomes a setting with a small set of colours that work on dark wallpapers.
+- Gemini button: moved to Out of scope (the remote's mic button already does this, and listens straight away).
+
+## Releases
+- Release builds are signed with Ridge's own key (`CN=Ridge TV Launcher`), kept outside the repo; `keystore.properties` (git-ignored) says where it is. Keep a backup of the key and that file: without them, updates can't install over existing copies.
+- A build signed with a different key (the earlier debug-signed builds) can't be updated in place: uninstall it first (settings and history go with it).
+- The README's install link expects each GitHub release to carry the APK as `Ridge.apk`; `dist/Ridge.apk` (git-ignored) is the latest local build.
 
 ## Out of scope for v1
-## Out of scope for v1
-Search, more than 5 profiles, a different dock or wallpaper per profile, profile PINs, animated wallpapers.
+Search, more than 5 profiles, a different dock or wallpaper per profile, profile PINs, animated wallpapers, a Gemini or Assistant button (the remote's mic button does it better).

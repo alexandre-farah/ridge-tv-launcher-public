@@ -46,6 +46,8 @@ data class LauncherSettings(
     val musicHours: Int = 6,
     /** While true, nothing new is saved to Keep watching (guests, surprises). */
     val recordingPaused: Boolean = false,
+    /** False until the first-run walkthrough is finished or skipped. */
+    val firstRunDone: Boolean = false,
 ) {
     val activeProfile: Profile get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.first()
     val weatherActive: Boolean get() = showWeather && place != null
@@ -79,6 +81,7 @@ private object Keys {
     val musicCaption = stringPreferencesKey("music_caption")
     val musicHours = androidx.datastore.preferences.core.intPreferencesKey("music_hours")
     val recordingPaused = booleanPreferencesKey("recording_paused")
+    val firstRunDone = booleanPreferencesKey("first_run_done")
 }
 
 class SettingsRepository(private val context: Context) {
@@ -117,6 +120,8 @@ class SettingsRepository(private val context: Context) {
             musicCaption = p[Keys.musicCaption] ?: defaults.musicCaption,
             musicHours = p[Keys.musicHours] ?: defaults.musicHours,
             recordingPaused = p[Keys.recordingPaused] ?: defaults.recordingPaused,
+            // Households set up before the walkthrough existed already have profiles saved: skip it for them.
+            firstRunDone = p[Keys.firstRunDone] ?: (p[Keys.profiles] != null),
         )
     }
 
@@ -138,6 +143,7 @@ class SettingsRepository(private val context: Context) {
         p[Keys.musicCaption] = s.musicCaption
         p[Keys.musicHours] = s.musicHours
         p[Keys.recordingPaused] = s.recordingPaused
+        p[Keys.firstRunDone] = s.firstRunDone
     }
 
     private fun encodeProfiles(list: List<Profile>): String =

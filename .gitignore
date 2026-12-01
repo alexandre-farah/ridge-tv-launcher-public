@@ -8,3 +8,7 @@ captures/
 tv-backup/
 tools/.venv/
 tools/.cache/
+keystore.properties
+*.jks
+*.keystore
+dist/

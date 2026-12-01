@@ -50,11 +50,12 @@ object Apps {
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != context.packageName }
         Lawnicons.prepare(context, all.map { it.activityInfo.packageName })
-        return all
-            .mapNotNull { ri ->
+        // Icons are built in parallel (Lawnicons drawing and glyph extraction), so the dock appears sooner.
+        return all.parallelStream()
+            .map { ri ->
                 val pkg = ri.activityInfo.packageName
                 val stamp = runCatching { pm.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(-1L)
-                cache[pkg]?.takeIf { it.first == stamp }?.let { return@mapNotNull it.second }
+                cache[pkg]?.takeIf { it.first == stamp }?.let { return@map it.second }
                 runCatching {
                     val bitmap = ri.loadIcon(pm).toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
                     // Lawnicons are drawn edge to edge on their grid: shrink them to sit inside the round mask.
@@ -76,6 +77,8 @@ object Apps {
                     )
                 }.getOrNull()?.also { cache[pkg] = stamp to it }
             }
+            .collect(java.util.stream.Collectors.toList())
+            .filterNotNull()
             .sortedBy { it.label.lowercase() }
     }
 

@@ -181,7 +181,7 @@ fun PhotoWallpaper(
                 }
             }
         }
-        if (airFx != null) Canvas(Modifier.fillMaxSize(), onDraw = airFx)
+        if (airFx != null) Canvas(Modifier.fillMaxSize().graphicsLayer(), onDraw = airFx)
     }
 }
 
@@ -204,7 +204,7 @@ fun Wallpaper(
         Brush.verticalGradient(0f to scene.sky[0], .38f to scene.sky[1], .62f to scene.sky[2], 1f to scene.sky[3])
     }
     Box(modifier.background(sky)) {
-        if (skyFx != null) Canvas(Modifier.fillMaxSize(), onDraw = skyFx)
+        if (skyFx != null) Canvas(Modifier.fillMaxSize().graphicsLayer(), onDraw = skyFx)
         Canvas(Modifier.fillMaxSize()) {
             onGrid {
                 drawCircle(sunColor.copy(alpha = sunAlpha), radius = 46f, center = scene.sun)
@@ -220,6 +220,6 @@ fun Wallpaper(
                 }
             }
         }
-        if (airFx != null) Canvas(Modifier.fillMaxSize(), onDraw = airFx)
+        if (airFx != null) Canvas(Modifier.fillMaxSize().graphicsLayer(), onDraw = airFx)
     }
 }

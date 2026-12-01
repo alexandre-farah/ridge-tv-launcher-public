@@ -106,7 +106,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private var weatherJob: kotlinx.coroutines.Job? = null
 
     fun refreshApps() {
-        viewModelScope.launch(Dispatchers.Default) { _apps.value = Apps.load(getApplication()) }
+        viewModelScope.launch(Dispatchers.Default) {
+            val fresh = Apps.load(getApplication())
+            // Same apps, same objects (from the cache): don't redraw the home screen for nothing.
+            if (fresh.size != _apps.value.size || fresh.indices.any { fresh[it] !== _apps.value[it] }) _apps.value = fresh
+        }
     }
 
     fun refreshMediaAccess() {

@@ -28,6 +28,9 @@ data class LaunchableApp(
 object Apps {
     private const val ICON_PX = 192
 
+    /** Built icons by package, kept while the app's install time is unchanged, so returning Home is cheap. */
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, LaunchableApp>>()
+
     /** TV apps first (LEANBACK_LAUNCHER), then phone-style apps, one entry per package, sorted by name. */
     fun load(context: Context): List<LaunchableApp> {
         val pm = context.packageManager
@@ -37,6 +40,9 @@ object Apps {
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != context.packageName }
             .mapNotNull { ri ->
+                val pkg = ri.activityInfo.packageName
+                val stamp = runCatching { pm.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(-1L)
+                cache[pkg]?.takeIf { it.first == stamp }?.let { return@mapNotNull it.second }
                 runCatching {
                     val bitmap = ri.loadIcon(pm).toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
                     val (glyph, dots) = Glyphs.extract(bitmap)
@@ -48,7 +54,7 @@ object Apps {
                         glyph = glyph.asImageBitmap(),
                         dots = dots,
                     )
-                }.getOrNull()
+                }.getOrNull()?.also { cache[pkg] = stamp to it }
             }
             .sortedBy { it.label.lowercase() }
     }

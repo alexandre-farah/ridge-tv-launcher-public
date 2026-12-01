@@ -203,3 +203,8 @@ fun Pill(
         Mono(text, 18, color = fg)
     }
 }
+
+/** Debug builds: logs which element took focus (adb logcat -s RidgeFocus). */
+fun focusLog(what: String) {
+    if (app.ridge.launcher.BuildConfig.DEBUG) android.util.Log.d("RidgeFocus", what)
+}

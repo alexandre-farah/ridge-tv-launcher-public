@@ -55,7 +55,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.CornerRadius
@@ -159,11 +162,15 @@ fun HomeScreen(
     onSwitchProfile: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    var selected by remember { mutableStateOf<String?>(null) }
+    // Which dock app is selected. Read only inside the hint and the shelf, so moving along the dock
+    // recomposes those two small pieces, never the whole home screen (which used to rebuild the dock).
+    val selected = remember { mutableStateOf<String?>(null) }
     var shelf by remember { mutableStateOf(false) }
     val firstApp = remember { FocusRequester() }
     val dockGroup = remember { FocusRequester() }
     val firstCard = remember { FocusRequester() }
+    val appRequesters = remember(dock.size) { List(dock.size) { FocusRequester() } }
+    val topRow = remember { FocusRequester() }
     val now = rememberNow()
 
     // Start (and come back to Home) with focus on the first dock app.
@@ -183,38 +190,6 @@ fun HomeScreen(
         label = "shelf",
     )
     val lift = with(LocalDensity.current) { 480.px.toPx() }
-    val selectedApp = dock.firstOrNull { it.packageName == selected }
-    val music = remember(apps) { apps.filter { it.isMusic }.map { it.packageName }.toSet() }
-    val appsByPkg = remember(apps) { apps.associateBy { it.packageName } }
-    val shows = { pkg: String -> if (selectedApp != null) pkg == selectedApp.packageName else pkg !in music }
-    val cards = (
-        history.filter { !it.finished && shows(it.packageName) }.map { item ->
-            ShelfCard(
-                key = "h/${item.packageName}/${item.title}",
-                packageName = item.packageName,
-                title = item.title,
-                meta = metaLine(item, now, settings.clock24),
-                artPath = item.artPath ?: artFallback[item.title],
-                progress = item.progress,
-                badge = null,
-                updatedAt = item.updatedAt,
-                open = { onResume(item) },
-            )
-        } + upNext.filter { shows(it.packageName) }.map { next ->
-            ShelfCard(
-                key = "u/${next.packageName}/${next.show}",
-                packageName = next.packageName,
-                title = next.show,
-                meta = next.label,
-                artPath = next.artPath,
-                progress = 0f,
-                badge = "Up next",
-                updatedAt = next.updatedAt,
-                open = { onOpenUpNext(next) },
-            )
-        }
-    ).sortedByDescending { it.updatedAt }.take(8)
-
     // Weather on the wallpaper.
     val condition = previewSky ?: weather?.takeIf { settings.weatherActive && settings.weatherEffects }
         ?.let { Wmo.condition(it.code, it.isDay) }
@@ -259,10 +234,12 @@ fun HomeScreen(
                 if (photo != null) {
                     // The photo already shows the sky, so only weather in the air plays on top of it.
                     val context = LocalContext.current
-                    val look by produceState<PhotoLook?>(null, photo.asset) {
+                    val behind = settings.clockBehind
+                    val look by produceState<PhotoLook?>(null, photo.asset, behind) {
                         value = withContext(Dispatchers.IO) {
                             Photos.load(context, photo.asset, 1920)?.let { img ->
-                                Photos.placement(context, photo).let { p -> PhotoLook(img, Photos.loadMask(context, photo), p.clockTop, p.clockSize) }
+                                if (!behind) PhotoLook(img, null, 130, 360)
+                                else Photos.placement(context, photo).let { p -> PhotoLook(img, Photos.loadMask(context, photo), p.clockTop, p.clockSize) }
                             }
                         }
                     }
@@ -292,7 +269,9 @@ fun HomeScreen(
                     weatherLine = weather?.takeIf { settings.weatherActive }?.let { weatherLine(it, settings.fahrenheit) },
                     settings = settings,
                     gearRequester = gearRequester,
-                    onTopRowFocus = { selected = null },
+                    topRowRequester = topRow,
+                    dockRequester = dockGroup,
+                    onTopRowFocus = { selected.value = null },
                     onSwitchProfile = onSwitchProfile,
                     onOpenSettings = onOpenSettings,
                 )
@@ -308,35 +287,41 @@ fun HomeScreen(
                         dock.forEachIndexed { i, app ->
                             DockApp(
                                 app = app,
-                                modifier = if (i == 0) Modifier.focusRequester(firstApp) else Modifier,
-                                onFocus = { selected = app.packageName },
+                                // Explicit neighbours: Left and Right only ever move along the dock, and stop at the ends.
+                                modifier = Modifier
+                                    .then(if (i == 0) Modifier.focusRequester(firstApp) else Modifier)
+                                    .focusRequester(appRequesters[i])
+                                    .focusProperties {
+                                        left = if (i > 0) appRequesters[i - 1] else FocusRequester.Cancel
+                                        right = if (i < dock.lastIndex) appRequesters[i + 1] else FocusRequester.Cancel
+                                        up = topRow
+                                    },
+                                onFocus = { selected.value = app.packageName },
                                 onClick = { onLaunch(app.packageName) },
                                 onDown = {
                                     shelf = true
-                                    if (cards.isNotEmpty()) runCatching { firstCard.requestFocus() }
+                                    runCatching { firstCard.requestFocus() } // fails quietly when the shelf is empty
                                 },
                             )
                         }
                     }
-                    Hint(
-                        up = shelf,
-                        text = if (shelf) "Back to home" else "${shelfWord(selectedApp)} · ${selectedApp?.label ?: "all apps"}",
-                    )
+                    DockHint(selected, dock, shelf)
                 }
             }
-            Shelf(
+            ShelfArea(
                 modifier = Modifier.offset(y = 1080.px),
-                title = shelfWord(selectedApp),
-                scope = selectedApp?.let { "In ${it.label}" } ?: "All apps",
-                who = settings.activeProfile.name,
-                cards = cards,
-                appsByPkg = appsByPkg,
-                emptyText = when {
-                    !mediaAccess -> "Keep watching needs media access. Turn it on in Settings › Keep watching."
-                    selectedApp != null -> "Nothing from ${selectedApp.label} yet for ${settings.activeProfile.name}."
-                    else -> "Nothing here yet. What ${settings.activeProfile.name} plays will show up here."
-                },
+                selected = selected,
+                dock = dock,
+                apps = apps,
+                history = history,
+                upNext = upNext,
+                artFallback = artFallback,
+                now = now,
+                settings = settings,
+                mediaAccess = mediaAccess,
                 firstCard = firstCard,
+                onResume = onResume,
+                onOpenUpNext = onOpenUpNext,
             )
         }
     }
@@ -377,6 +362,8 @@ private fun Header(
     weatherLine: String?,
     settings: LauncherSettings,
     gearRequester: FocusRequester,
+    topRowRequester: FocusRequester,
+    dockRequester: FocusRequester,
     onTopRowFocus: () -> Unit,
     onSwitchProfile: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -397,7 +384,11 @@ private fun Header(
             if (weatherLine != null) Mono(weatherLine, 20, color = Ink.Grey)
         }
         Row(
-            Modifier.focusRestorer().focusGroup(),
+            Modifier
+                .focusRequester(topRowRequester)
+                .focusProperties { down = dockRequester }
+                .focusRestorer()
+                .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(16.px),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -426,7 +417,7 @@ private fun Header(
 private fun ProfilePill(name: String, active: Boolean, onFocus: () -> Unit, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    LaunchedEffect(focused) { if (focused) onFocus() }
+    LaunchedEffect(focused) { if (focused) { focusLog("pill $name"); onFocus() } }
     val shape = RoundedCornerShape(percent = 50)
     Row(
         Modifier
@@ -451,7 +442,7 @@ private fun ProfilePill(name: String, active: Boolean, onFocus: () -> Unit, onCl
 private fun GearButton(modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    LaunchedEffect(focused) { if (focused) onFocus() }
+    LaunchedEffect(focused) { if (focused) { focusLog("gear"); onFocus() } }
     Box(
         modifier
             .size(70.px)
@@ -481,7 +472,7 @@ private fun DockApp(
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    LaunchedEffect(focused) { if (focused) onFocus() }
+    LaunchedEffect(focused) { if (focused) { focusLog("dock ${app.label}"); onFocus() } }
     val scale by animateFloatAsState(if (focused) 1.14f else 1f, tween(160), label = "dockScale")
     Column(
         Modifier.width(128.px),
@@ -596,12 +587,12 @@ private fun Shelf(
                 horizontalArrangement = Arrangement.spacedBy(24.px),
             ) {
                 cards.forEachIndexed { i, card ->
-                    HistoryCard(
+                    key(card.key) { HistoryCard(
                         card = card,
                         app = appsByPkg[card.packageName],
                         modifier = if (i == 0) Modifier.focusRequester(firstCard) else Modifier,
                         onClick = card.open,
-                    )
+                    ) }
                 }
             }
         }
@@ -629,10 +620,9 @@ private fun metaLine(item: HistoryItem, now: LocalDateTime, clock24: Boolean): S
 private fun HistoryCard(card: ShelfCard, app: LaunchableApp?, modifier: Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val art by produceState<ImageBitmap?>(null, card.artPath) {
-        value = card.artPath?.let { path ->
-            withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() }
-        }
+    LaunchedEffect(focused) { if (focused) focusLog("card ${card.title}") }
+    val art by produceState(card.artPath?.let { CardArt.cached(it) }, card.artPath) {
+        if (value == null) value = card.artPath?.let { path -> withContext(Dispatchers.IO) { CardArt.load(path) } }
     }
     val shape = RoundedCornerShape(20.px)
     Column(
@@ -695,3 +685,82 @@ class ShelfCard(
     val updatedAt: Long,
     val open: () -> Unit,
 )
+
+/** The hint under the dock. Reads the selection itself, so a dock move only redraws this line. */
+@Composable
+private fun DockHint(selected: State<String?>, dock: List<LaunchableApp>, shelf: Boolean) {
+    val app = dock.firstOrNull { it.packageName == selected.value }
+    Hint(up = shelf, text = if (shelf) "Back to home" else "${shelfWord(app)} · ${app?.label ?: "all apps"}")
+}
+
+/** Works out the shelf's cards for the selected app (or all non-music apps) and draws the shelf. */
+@Composable
+private fun ShelfArea(
+    modifier: Modifier,
+    selected: State<String?>,
+    dock: List<LaunchableApp>,
+    apps: List<LaunchableApp>,
+    history: List<HistoryItem>,
+    upNext: List<UpNextItem>,
+    artFallback: Map<String, String>,
+    now: LocalDateTime,
+    settings: LauncherSettings,
+    mediaAccess: Boolean,
+    firstCard: FocusRequester,
+    onResume: (HistoryItem) -> Unit,
+    onOpenUpNext: (UpNextItem) -> Unit,
+) {
+    val selectedApp = dock.firstOrNull { it.packageName == selected.value }
+    val music = remember(apps) { apps.filter { it.isMusic }.map { it.packageName }.toSet() }
+    val appsByPkg = remember(apps) { apps.associateBy { it.packageName } }
+    val shows = { pkg: String -> if (selectedApp != null) pkg == selectedApp.packageName else pkg !in music }
+    val cards = (
+        history.filter { !it.finished && shows(it.packageName) }.map { item ->
+            ShelfCard(
+                key = "h/${item.packageName}/${item.title}",
+                packageName = item.packageName,
+                title = item.title,
+                meta = metaLine(item, now, settings.clock24),
+                artPath = item.artPath ?: artFallback[item.title],
+                progress = item.progress,
+                badge = null,
+                updatedAt = item.updatedAt,
+                open = { onResume(item) },
+            )
+        } + upNext.filter { shows(it.packageName) }.map { next ->
+            ShelfCard(
+                key = "u/${next.packageName}/${next.show}",
+                packageName = next.packageName,
+                title = next.show,
+                meta = next.label,
+                artPath = next.artPath,
+                progress = 0f,
+                badge = "Up next",
+                updatedAt = next.updatedAt,
+                open = { onOpenUpNext(next) },
+            )
+        }
+    ).sortedByDescending { it.updatedAt }.take(8)
+    Shelf(
+        modifier = modifier,
+        title = shelfWord(selectedApp),
+        scope = selectedApp?.let { "In ${it.label}" } ?: "All apps",
+        who = settings.activeProfile.name,
+        cards = cards,
+        appsByPkg = appsByPkg,
+        emptyText = when {
+            !mediaAccess -> "Keep watching needs media access. Turn it on in Settings › Keep watching."
+            selectedApp != null -> "Nothing from ${selectedApp.label} yet for ${settings.activeProfile.name}."
+            else -> "Nothing here yet. What ${settings.activeProfile.name} plays will show up here."
+        },
+        firstCard = firstCard,
+    )
+}
+
+/** Decoded card pictures, kept in memory so moving along the dock doesn't reload them from storage. */
+private object CardArt {
+    private val cache = android.util.LruCache<String, ImageBitmap>(24)
+    fun cached(path: String): ImageBitmap? = cache.get(path)
+    fun load(path: String): ImageBitmap? = cache.get(path)
+        ?: runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()?.also { cache.put(path, it) }
+}

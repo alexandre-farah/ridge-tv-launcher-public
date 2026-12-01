@@ -11,3 +11,7 @@ Ridge is a quiet Google TV home screen: a wallpaper that follows the weather out
 
 ## Preview the design
 Open `design/mockup.html` in a browser. Arrow keys act as the remote's D-pad, Enter is OK and Esc is Back. P switches profile, W previews each weather effect and R resets the mockup. Settings is the gear at the top right.
+
+## Credits
+- Line icons for the Glyph, Dot, Colour and On colour icon styles: [Lawnicons](https://github.com/LawnchairLauncher/lawnicons) by the Lawnchair team and contributors, Apache License 2.0.
+- Colour app icons for the On colour style: [minimal-tv-icons](https://github.com/Mortisshadow/minimal-tv-icons) by Mortisshadow, MIT License. App logos belong to their owners.

@@ -56,6 +56,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -115,8 +116,10 @@ fun rememberNow(): LocalDateTime {
     return now
 }
 
-fun formatTime(t: LocalDateTime, h24: Boolean): String =
-    t.format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "h:mm"))
+private val TIME_24 = DateTimeFormatter.ofPattern("HH:mm")
+private val TIME_12 = DateTimeFormatter.ofPattern("h:mm")
+
+fun formatTime(t: LocalDateTime, h24: Boolean): String = t.format(if (h24) TIME_24 else TIME_12)
 
 /** The big dot-matrix clock: Doto 900, 360 px, top 130 px, centred. Only the ridge's peaks touch the digits. */
 @Composable
@@ -133,7 +136,8 @@ fun BigClock(text: String, shadow: Boolean = false, top: Int = 130, size: Int = 
             lineHeight = (size * face.scale).tx,
             letterSpacing = (face.spacing * k).tx,
             color = Ink.Paper,
-            shadow = if (shadow) Shadow(Color(0x8C000000), Offset(0f, 4f), blurRadius = 28f) else null,
+            // A faint lift so white digits still read on bright sky, without a dark halo on the photo.
+            shadow = if (shadow) Shadow(Color(0x38000000), Offset(0f, 2f), blurRadius = 16f) else null,
             textAlign = TextAlign.Center,
             platformStyle = PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
@@ -161,6 +165,8 @@ fun HomeScreen(
     onOpenUpNext: (UpNextItem) -> Unit,
     onSwitchProfile: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    allAppsOpen: Boolean,
+    onOpenAllApps: () -> Unit,
 ) {
     // Which dock app is selected. Read only inside the hint and the shelf, so moving along the dock
     // recomposes those two small pieces, never the whole home screen (which used to rebuild the dock).
@@ -183,6 +189,16 @@ fun HomeScreen(
         runCatching { dockGroup.requestFocus() }.onFailure { runCatching { firstApp.requestFocus() } }
     }
     BackHandler(enabled = shelf) { closeShelf() }
+    // Coming back from All apps: focus returns to the dock's last app, where Right opened it.
+    var allAppsWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(allAppsOpen) {
+        if (allAppsOpen) allAppsWasOpen = true
+        else if (allAppsWasOpen && appRequesters.isNotEmpty()) { withFrameNanos { }; runCatching { appRequesters.last().requestFocus() } }
+    }
+    // The shelf's cards are only built while it is showing; give them a frame, then focus the first.
+    LaunchedEffect(shelf) {
+        if (shelf) { withFrameNanos { }; withFrameNanos { }; runCatching { firstCard.requestFocus() } }
+    }
 
     val progress by animateFloatAsState(
         targetValue = if (shelf) 1f else 0f,
@@ -196,10 +212,14 @@ fun HomeScreen(
     val fx = remember { WeatherFx() }
     var frame by remember { mutableLongStateOf(0L) }
     val stillOnly = rememberAnimationsOff()
-    LaunchedEffect(condition, animate) {
+    val photoMode = photo != null
+    LaunchedEffect(condition, animate, photoMode) {
         if (condition == null) { frame = -1L; return@LaunchedEffect }
         if (fx.condition != condition) fx.reset(condition)
-        if (!animate || stillOnly) { fx.step(0f); frame++; return@LaunchedEffect }
+        // Draw once and stop when nothing visible moves (a photo has no sky layer), so an idle home
+        // screen stops redrawing 60 times a second.
+        val moves = fx.airMoves || (!photoMode && fx.skyMoves)
+        if (!animate || stillOnly || !moves) { fx.step(0f); frame++; return@LaunchedEffect }
         var last = 0L
         while (true) {
             withFrameNanos { t ->
@@ -298,10 +318,8 @@ fun HomeScreen(
                                     },
                                 onFocus = { selected.value = app.packageName },
                                 onClick = { onLaunch(app.packageName) },
-                                onDown = {
-                                    shelf = true
-                                    runCatching { firstCard.requestFocus() } // fails quietly when the shelf is empty
-                                },
+                                onDown = { shelf = true },
+                                onRight = if (i == dock.lastIndex) onOpenAllApps else null,
                             )
                         }
                     }
@@ -310,6 +328,7 @@ fun HomeScreen(
             }
             ShelfArea(
                 modifier = Modifier.offset(y = 1080.px),
+                visible = { shelf || progress > 0f },
                 selected = selected,
                 dock = dock,
                 apps = apps,
@@ -469,6 +488,7 @@ private fun DockApp(
     onFocus: () -> Unit,
     onClick: () -> Unit,
     onDown: () -> Unit,
+    onRight: (() -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -485,7 +505,12 @@ private fun DockApp(
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .border(if (focused) 6.px else 1.px, if (focused) Ink.Accent.copy(alpha = .9f) else Ink.Line, CircleShape)
                 .onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
+                    when {
+                        e.type != KeyEventType.KeyDown -> false
+                        e.key == Key.DirectionDown -> { onDown(); true }
+                        e.key == Key.DirectionRight && onRight != null -> { onRight(); true }
+                        else -> false
+                    }
                 }
                 .clickable(interactionSource = source, indication = null, onClick = onClick)
                 .padding(if (focused) 6.px else 1.px)
@@ -690,13 +715,16 @@ class ShelfCard(
 @Composable
 private fun DockHint(selected: State<String?>, dock: List<LaunchableApp>, shelf: Boolean) {
     val app = dock.firstOrNull { it.packageName == selected.value }
-    Hint(up = shelf, text = if (shelf) "Back to home" else "${shelfWord(app)} · ${app?.label ?: "all apps"}")
+    // On the last app, Right opens every installed app; say so there.
+    val more = if (app != null && app == dock.lastOrNull()) " · Right for all apps" else ""
+    Hint(up = shelf, text = if (shelf) "Back to home" else "${shelfWord(app)} · ${app?.label ?: "all apps"}$more")
 }
 
 /** Works out the shelf's cards for the selected app (or all non-music apps) and draws the shelf. */
 @Composable
 private fun ShelfArea(
     modifier: Modifier,
+    visible: () -> Boolean,
     selected: State<String?>,
     dock: List<LaunchableApp>,
     apps: List<LaunchableApp>,
@@ -710,6 +738,9 @@ private fun ShelfArea(
     onResume: (HistoryItem) -> Unit,
     onOpenUpNext: (UpNextItem) -> Unit,
 ) {
+    // Hidden below the screen most of the time: building 8 cards on every dock move made moving slow.
+    val show by remember { derivedStateOf(visible) }
+    if (!show) return
     val selectedApp = dock.firstOrNull { it.packageName == selected.value }
     val music = remember(apps) { apps.filter { it.isMusic }.map { it.packageName }.toSet() }
     val appsByPkg = remember(apps) { apps.associateBy { it.packageName } }

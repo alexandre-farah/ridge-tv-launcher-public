@@ -8,7 +8,7 @@ A minimal home screen for Google TV / Android TV that any household can set up. 
 - Full-screen wallpaper (see Wallpapers). With a layered scene, the big clock is drawn between the back and front layers, so the landscape covers the bottom of the digits.
 - Top left: date (THU 26 NOV), location with a red dot (LISBON, PORTUGAL), weather line (8° LIGHT RAIN · H 10° L 5°). The location and weather lines are hidden when weather is off.
 - Top right: the profile switch (one pill per profile, the active one filled off-white), then a round settings button with a gear icon. With only one profile, the switch is hidden and only the gear shows.
-- Bottom: the dock, 1 to 7 round app icons chosen in settings. There is no "All" button.
+- Bottom: the dock, 1 to 7 round app icons chosen in settings. There is no "All" button: Right from the last dock app opens All apps.
 - Under the dock: a small hint button, "↓ KEEP WATCHING · ALL APPS" (or "· DISNEY+" when an app is selected).
 
 ### Focus on Home
@@ -20,6 +20,7 @@ A minimal home screen for Google TV / Android TV that any household can set up. 
 ### Dock behaviour
 - Moving focus along the dock selects that app: its circle turns off-white, scales to 1.14 and gets a red ring; its name appears under it. The others show no labels.
 - OK on a focused app opens the app.
+- Right from the last app opens **All apps**: every installed app, 7 to a row, sorted by name, in the chosen icon style. OK opens an app; Back returns to the dock with the last app focused. On the last app the hint adds "· RIGHT FOR ALL APPS".
 - Left from the first app clears the selection. When no app is selected (for example, while focus is in the top row), Keep watching shows every app.
 
 ### Keep watching (press Down from the dock)
@@ -107,6 +108,8 @@ Read with `adb logcat -s RidgeMedia` on a debug build while each app plays.
 | BBC iPlayer | Show | "Series 1: Episode 1" | No (Ridge borrows the episode picture from TVmaze) | Yes | Works |
 | Prime Video | No: only "PrimeVideo" and an Amazon content id | No | No | Position only, duration -1 | Not possible from the session |
 | Netflix | Session but no metadata | No | No | No | Not possible |
+| Channel 4 | No media session at all (3 programmes and the live channel, playing and paused, 1 Dec 2026) | No | No | No | Not possible |
+| ITVX | No media session at all (3 titles, 1 Dec 2026) | No | No | No | Not possible |
 
 - Resume opens the app's own "what is playing" screen while Ridge still holds it from the live session; otherwise it opens the app.
 - **Up next:** when an episode is 95% watched, Ridge looks up the next aired episode on TVmaze (title only leaves the TV) and shows an "Up next" card with that episode's picture. For Stremio it opens the episode directly with `stremio:///detail/series/<imdb>/<imdb>:<season>:<episode>` (tested: lands on the episode's stream list). Other apps open at their home. Trakt can replace TVmaze later (see To do next).
@@ -135,11 +138,10 @@ Only one launcher's watch should be on at a time (setting the line above replace
 - **App package and listener names** for the ADB command, once the project exists.
 
 ## To do next (agreed 30 November 2026)
-Done on 30 November and 1 December: accent colour and clock fonts, Glyph and Dot icon styles, skyline clock cut-outs with a "Clock behind scenery" switch, the dock focus bug and performance work (see Style and Performance below).
-1. **Better icon designs.** Glyph and Dot (generated from each app's own icon) look out of place next to the rest of the design. Look for a well-drawn, consistently styled icon pack with a licence that allows bundling (monochrome line or Nothing-style dot icons covering the household's apps: Stremio, Disney+, Prime Video, YouTube, iPlayer, Channel 4, ITVX, Netflix and so on), map package names to icons, and fall back to the generated glyph only for apps the pack lacks. Compare two or three packs on the real dock before choosing.
-2. **Gemini button** (see Next ideas).
-3. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
-4. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
+Done on 30 November and 1 December: accent colour and clock fonts, Glyph, Dot, Colour and On colour icon styles from Lawnicons, All apps, skyline clock cut-outs with a "Clock behind scenery" switch, the dock focus bug and performance work (see Style and Performance below).
+1. **Gemini button** (see Next ideas).
+2. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
+3. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
 
 ## Performance (checked on the Google TV Streamer, 1 December 2026)
 - The TV's HDMI output was at 23.98 Hz (its default mode), so every menu, Ridge included, could only move 24 times a second. Setting the TV to a 60 Hz mode with "Match content frame rate" on fixes the judder everywhere; Ridge itself renders well within a frame (about 14 ms of GPU time).
@@ -149,11 +151,15 @@ Done on 30 November and 1 December: accent colour and clock fonts, Glyph and Dot
 ## Style (Settings, Style)
 - **Accent:** Signal red (default), Amber, Lime, Mint, Sky, Violet, White. It colours focus rings, the gear's ring, the sun, the location dot, progress bars and badges, and changes live.
 - **Clock:** Dot matrix (Doto 900), Bold (Inter 700), Thin (Inter 200), Mono (Space Mono Bold). Each is scaled and nudged so its digits match Doto's height and position, so photo cut-outs stay aligned (values in `CLOCK_FACES`, Theme.kt).
-- **App icons:** Original (the app's own icon), Glyph (the logo extracted as a white silhouette on dark glass: the icon's background colour is sampled just inside its edge and every pixel kept in proportion to how different it is), Dot (the same silhouette on a 19 x 19 dot grid). Focused icons turn dark on off-white.
+- **App icons:** Original (the app's own icon), Glyph (white line icon on dark glass), Dot (the line icon on a 19 x 19 dot grid), Colour (the line icon in the app's own colour on dark glass) and On colour (a white line icon on a disc of the app's colour). Focused icons turn dark on off-white, except On colour, which keeps its disc and relies on the focus ring.
+  - The line icons come from [Lawnicons](https://github.com/LawnchairLauncher/lawnicons) (Apache 2.0), packed by `tools/lawnicons.py` into `assets/lawnicons.txt` (package name to icon, plus each icon's paths, about 1.6 MB in the APK) and drawn by Ridge. TV editions with different package names (Prime Video, Netflix, Rakuten TV, TV settings and others) are mapped in the script. Re-run it on a newer Lawnicons checkout to pick up new icons.
+  - Apps Lawnicons doesn't cover (on the household's TV: My5, OSN+, YouTube Music) fall back to a silhouette Ridge extracts from the app's own icon (its background colour sampled just inside the edge, every pixel kept in proportion to how different it is).
+  - The app's colour is the biggest group of saturated hues in its real icon, with saturation and brightness held in a band so every app looks equally bright; black and white logos stay neutral.
+  - On colour uses [minimal-tv-icons](https://github.com/Mortisshadow/minimal-tv-icons) (MIT, Apple TV style tiles) where the pack has the app: `tools/tv_icons.py` lifts each logo off its 16:9 tile, refits it inside the circle over the tile's own gradient and writes `assets/tvicons` (27 icons, about 370 KB) with a package map. Apps the pack lacks (Channel 4, ITVX on the household's dock) keep the Lawnicons-on-colour disc.
+- **Clock shadow:** a faint lift (22% black, 16 px blur, 2 px down) so white digits read on bright sky without a dark halo.
 - **Photo cut-outs** follow a skyline: in each column everything below the top of solid scenery is in front of the clock, smoothed and drawn with a crisp anti-aliased edge, with about 30% of the bottom row of digits covered. "Clock behind scenery" (on by default) can turn it off.
 
 ## Next ideas (from the household, 30 November 2026)
-- **Unified icons in the Nothing style.** Dock and app grid icons that look like one family (monochrome or dot-matrix treatment) instead of each app's own colours, with the real icon still recognisable. Decide: generated from the real icon (tint, outline, dot-matrix) or a curated icon pack.
 - **Clock font choice.** Doto does not suit every wallpaper. Settings, Clock gets a few fonts that read well large (for example a clean sans, a thin display face and a monospaced one), shown live.
 - **Trakt.tv as the household library.** The household already scrobbles Stremio to Trakt. Idea: sign in once per profile with Trakt's device code flow (the TV shows a short code; you enter it at trakt.tv/activate on a phone), then use Trakt for:
   - *Up next* from Trakt's own progress (`/sync/playback` for paused items, `/users/me/watched/shows` plus `/shows/{id}/progress/watched` for the next episode), replacing the TVmaze lookups for anyone signed in. TVmaze stays as the fallback for profiles without Trakt.

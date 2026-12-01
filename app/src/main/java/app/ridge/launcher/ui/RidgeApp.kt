@@ -35,6 +35,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
     val upNext by vm.upNext.collectAsStateWithLifecycle()
     val artFallback by vm.artFallback.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
+    var showAllApps by remember { mutableStateOf(false) }
     var request by remember { mutableStateOf<TextRequest?>(null) }
     var settingsWasOpen by remember { mutableStateOf(false) }
     val gear = remember { FocusRequester() }
@@ -44,6 +45,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
 
     LaunchedEffect(homePresses) {
         showSettings = false
+        showAllApps = false
         request = null
     }
     LaunchedEffect(showSettings) {
@@ -75,7 +77,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                 mediaAccess = mediaAccess,
                 previewSky = previewSky,
                 photo = photo,
-                animate = !showSettings,
+                animate = !showSettings && !showAllApps,
                 resetKey = homePresses,
                 gearRequester = gear,
                 onLaunch = vm::launch,
@@ -85,7 +87,16 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                 onOpenUpNext = vm::openUpNext,
                 onSwitchProfile = { id -> vm.update { it.copy(activeProfileId = id) } },
                 onOpenSettings = { showSettings = true },
+                allAppsOpen = showAllApps,
+                onOpenAllApps = { showAllApps = true },
             )
+            if (showAllApps) {
+                AllAppsScreen(
+                    apps = apps,
+                    onLaunch = { pkg -> showAllApps = false; vm.launch(pkg) },
+                    onClose = { showAllApps = false },
+                )
+            }
             if (showSettings) {
                 SettingsScreen(
                     settings = s,

@@ -15,10 +15,14 @@ data class LaunchableApp(
     val label: String,
     val icon: ImageBitmap,
     val isMusic: Boolean,
-    /** The icon's logo as a white silhouette (alpha only), for the Glyph icon style. */
+    /** The logo as white line art (alpha only): Lawnicons where it has the app, else Ridge's own silhouette. */
     val glyph: ImageBitmap,
-    /** The same silhouette averaged on a DOTS x DOTS grid, 0..1, for the Dot icon style. */
+    /** The logo averaged on a DOTS x DOTS grid, 0..1, for the Dot icon style. */
     val dots: FloatArray,
+    /** The app's main colour, taken from its real icon (ARGB), for the Colour and On colour icon styles. */
+    val brand: Int,
+    /** A ready-made round colour icon (minimal-tv-icons) for the On colour style, when the pack has the app. */
+    val tile: ImageBitmap? = null,
 ) {
     companion object {
         const val DOTS = 19
@@ -36,16 +40,24 @@ object Apps {
         val pm = context.packageManager
         val tv = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0)
         val phone = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        return (tv + phone)
+        val all = (tv + phone)
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != context.packageName }
+        Lawnicons.prepare(context, all.map { it.activityInfo.packageName })
+        return all
             .mapNotNull { ri ->
                 val pkg = ri.activityInfo.packageName
                 val stamp = runCatching { pm.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(-1L)
                 cache[pkg]?.takeIf { it.first == stamp }?.let { return@mapNotNull it.second }
                 runCatching {
                     val bitmap = ri.loadIcon(pm).toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
-                    val (glyph, dots) = Glyphs.extract(bitmap)
+                    // Lawnicons are drawn edge to edge on their grid: shrink them to sit inside the round mask.
+                    val lawnGlyph = Lawnicons.render(context, pkg, ICON_PX, 0.6f)
+                    val (glyph, dots) = if (lawnGlyph != null) {
+                        lawnGlyph to Glyphs.dots(Lawnicons.render(context, pkg, ICON_PX, 0.78f)!!)
+                    } else {
+                        Glyphs.extract(bitmap)
+                    }
                     LaunchableApp(
                         packageName = ri.activityInfo.packageName,
                         label = ri.loadLabel(pm).toString(),
@@ -53,6 +65,8 @@ object Apps {
                         isMusic = ri.activityInfo.applicationInfo.category == ApplicationInfo.CATEGORY_AUDIO,
                         glyph = glyph.asImageBitmap(),
                         dots = dots,
+                        brand = Glyphs.brand(bitmap),
+                        tile = TvIcons.load(context, pkg)?.asImageBitmap(),
                     )
                 }.getOrNull()?.also { cache[pkg] = stamp to it }
             }
@@ -117,7 +131,18 @@ object Glyphs {
 
         val out = IntArray(w * h) { i -> ((mask[i] * 255).toInt().coerceIn(0, 255) shl 24) or 0xFFFFFF }
         val glyph = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+        return glyph to dots(mask, w, h)
+    }
 
+    /** Dot coverage of a white-on-transparent logo. */
+    fun dots(art: Bitmap): FloatArray {
+        val w = art.width; val h = art.height
+        val px = IntArray(w * h)
+        art.getPixels(px, 0, w, 0, 0, w, h)
+        return dots(FloatArray(w * h) { (px[it] ushr 24) / 255f }, w, h)
+    }
+
+    private fun dots(mask: FloatArray, w: Int, h: Int): FloatArray {
         val grid = LaunchableApp.DOTS
         val dots = FloatArray(grid * grid)
         for (gy in 0 until grid) for (gx in 0 until grid) {
@@ -127,7 +152,39 @@ object Glyphs {
             for (y in y0 until y1) for (x in x0 until x1) { sum += mask[y * w + x]; count++ }
             dots[gy * grid + gx] = if (count > 0) sum / count else 0f
         }
-        return glyph to dots
+        return dots
+    }
+
+    /**
+     * The icon's main colour: opaque, saturated pixels grouped by hue, and the average of the biggest group,
+     * so Prime Video gives its blue and iPlayer its pink, not the black or white around them. Icons with no
+     * real colour (black and white logos) give a soft grey.
+     */
+    fun brand(src: Bitmap): Int {
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val buckets = 24
+        val weight = FloatArray(buckets); val sr = FloatArray(buckets); val sg = FloatArray(buckets); val sb = FloatArray(buckets)
+        val hsv = FloatArray(3)
+        for (c in px) {
+            if ((c ushr 24) < 200) continue
+            android.graphics.Color.colorToHSV(c, hsv)
+            if (hsv[1] < 0.35f || hsv[2] < 0.3f) continue
+            val k = (hsv[0] / 360f * buckets).toInt().coerceIn(0, buckets - 1)
+            val wt = hsv[1] * hsv[2]
+            weight[k] += wt
+            sr[k] += ((c shr 16) and 0xff) * wt; sg[k] += ((c shr 8) and 0xff) * wt; sb[k] += (c and 0xff) * wt
+        }
+        // Neighbouring hues belong together (a gradient), so score each group with its neighbours.
+        var best = -1; var bestScore = 0f
+        for (k in 0 until buckets) {
+            val score = weight[k] + 0.5f * (weight[(k + 1) % buckets] + weight[(k + buckets - 1) % buckets])
+            if (score > bestScore) { bestScore = score; best = k }
+        }
+        if (best < 0 || bestScore < w * h * 0.01f) return 0xFF8E8C88.toInt()
+        val wt = weight[best]
+        return android.graphics.Color.rgb((sr[best] / wt).toInt(), (sg[best] / wt).toInt(), (sb[best] / wt).toInt())
     }
 
     private fun smooth(e0: Float, e1: Float, x: Float): Float {

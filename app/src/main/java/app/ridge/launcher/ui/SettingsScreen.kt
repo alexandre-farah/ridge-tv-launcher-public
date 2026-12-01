@@ -697,7 +697,7 @@ private val ACCENTS = listOf(
     0xFFF2F2F0 to "White",
 )
 
-private val ICON_STYLES = listOf("original" to "Original", "glyph" to "Glyph", "dot" to "Dot")
+private val ICON_STYLES = listOf("original" to "Original", "glyph" to "Glyph", "dot" to "Dot", "tint" to "Colour", "disc" to "On colour")
 
 @Composable
 private fun StyleSection(

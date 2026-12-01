@@ -28,9 +28,26 @@ class HomeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        preferSmoothDisplayMode()
         // Apps may have been installed or removed, and access granted, while another app was in front.
         vm.refreshApps()
         vm.refreshMediaAccess()
+    }
+
+    /**
+     * Film players ask the TV for 24 Hz and some (Stremio) keep asking after you leave, which leaves every
+     * menu juddering at 24 frames a second. While Ridge is on screen it asks for the fastest mode at the
+     * current resolution, up to 60 Hz, as Google's own home does. Players still get their rate while they play.
+     */
+    private fun preferSmoothDisplayMode() {
+        val display = display ?: return
+        val current = display.mode
+        val best = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight && it.refreshRate <= 60.5f }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (window.attributes.preferredDisplayModeId != best.modeId) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

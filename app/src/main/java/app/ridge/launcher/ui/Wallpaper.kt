@@ -164,7 +164,7 @@ fun PhotoWallpaper(
     Box(modifier.background(Ink.Bg)) {
         Crossfade(targetState = look, animationSpec = tween(1500), label = "photo") { l ->
             if (l == null) return@Crossfade
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
                 Canvas(Modifier.fillMaxSize()) {
                     drawCropped(l.image)
                     drawRect(photoScrim)
@@ -205,14 +205,14 @@ fun Wallpaper(
     }
     Box(modifier.background(sky)) {
         if (skyFx != null) Canvas(Modifier.fillMaxSize().graphicsLayer(), onDraw = skyFx)
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             onGrid {
                 drawCircle(sunColor.copy(alpha = sunAlpha), radius = 46f, center = scene.sun)
                 scene.back.forEach { drawPath(it.path, it.color) }
             }
         }
-        clock()
-        Canvas(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) { clock() }
+        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             onGrid {
                 scene.front.forEach { drawPath(it.path, it.color) }
                 scene.glints.forEach {

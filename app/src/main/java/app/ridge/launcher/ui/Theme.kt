@@ -27,6 +27,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -155,7 +157,7 @@ fun Sans(
 fun DotGrid(modifier: Modifier = Modifier) {
     val unit = LocalUnit.current
     val density = LocalDensity.current
-    Canvas(modifier.fillMaxSize()) {
+    Canvas(modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val step = with(density) { (22 * unit).dp.toPx() }
         val dot = with(density) { (2.4f * unit).dp.toPx() }
         val points = ArrayList<Offset>()

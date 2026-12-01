@@ -49,6 +49,13 @@ class WeatherFx {
     private var time = 0f
     private val ray = Path()
 
+    /** True when the air layer has something that moves (rain, snow, mist, lightning). */
+    val airMoves: Boolean get() = n > 0 || mist.isNotEmpty() || condition?.sky == Sky.Storm
+
+    /** True when the sky layer has something that moves (clouds, stars, sun glow and rays). */
+    val skyMoves: Boolean get() = clouds.isNotEmpty() || stars.isNotEmpty() ||
+        (condition?.let { !it.night && (it.sky == Sky.Clear || it.sky == Sky.PartlyCloudy) } ?: false)
+
     fun reset(c: Condition) {
         condition = c
         val counts = when (c.sky) {

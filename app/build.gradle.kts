@@ -19,7 +19,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Until Ridge has its own release key (see the to-do list), release builds use the debug key,
+            // so they install over the debug build on the household TV.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

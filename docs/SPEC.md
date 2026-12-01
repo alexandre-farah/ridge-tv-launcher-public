@@ -135,23 +135,22 @@ Only one launcher's watch should be on at a time (setting the line above replace
 - **App package and listener names** for the ADB command, once the project exists.
 
 ## To do next (agreed 30 November 2026)
-Done on 30 November: accent colour and clock fonts, Glyph and Dot icon styles (see Style below). The softer clock masks shipped but need another pass (item 1).
-1. **Rethink the clock cut-outs in photos.** Neither version is right yet: the crisp mask cut too much of the digits, and the soft, see-through one (current) looks hazy. Ideas to weigh before building again:
-   - Edge-aware refinement (guided filter or alpha matting from the photo itself) instead of a plain blur, so the edge follows real ridgelines and tree tops crisply but without hard pixel steps.
-   - A cleaner sky model (a larger SegFormer or Mask2Former) or a simple skyline line per photo (the top of the scenery in each column), which suits mountains and cities better than per-pixel guesses.
-   - Hand-made masks for a smaller curated set of the best photos, and the clock in front on the rest.
-   - Limits on how much of each digit may be hidden, or a faint outline on the hidden part, so the time always reads.
-   - A Style option for the clock: behind the scenery or always in front.
-   Review on the TV with a few photos side by side before regenerating all 61.
+Done on 30 November and 1 December: accent colour and clock fonts, Glyph and Dot icon styles, skyline clock cut-outs with a "Clock behind scenery" switch, the dock focus bug and performance work (see Style and Performance below).
+1. **Better icon designs.** Glyph and Dot (generated from each app's own icon) look out of place next to the rest of the design. Look for a well-drawn, consistently styled icon pack with a licence that allows bundling (monochrome line or Nothing-style dot icons covering the household's apps: Stremio, Disney+, Prime Video, YouTube, iPlayer, Channel 4, ITVX, Netflix and so on), map package names to icons, and fall back to the generated glyph only for apps the pack lacks. Compare two or three packs on the real dock before choosing.
 2. **Gemini button** (see Next ideas).
 3. **Trakt.tv library** (see Next ideas): plan the sign-in and which features come first.
 4. **Housekeeping before sharing:** a release signing key (updates will not install over a build signed with this PC's debug key), a faster first load after an update (about 4 seconds blank now), and the first-run walkthrough.
+
+## Performance (checked on the Google TV Streamer, 1 December 2026)
+- The TV's HDMI output was at 23.98 Hz (its default mode), so every menu, Ridge included, could only move 24 times a second. Setting the TV to a 60 Hz mode with "Match content frame rate" on fixes the judder everywhere; Ridge itself renders well within a frame (about 14 ms of GPU time).
+- Moving along the dock used to recompose the whole home screen, which also rebuilt the dock and lost focus (the "stuck on the last apps" bug). The selection is now read only by the hint and the shelf.
+- Weather effects draw in their own layers, app icons are cached between visits to Home, and card pictures are cached in memory.
 
 ## Style (Settings, Style)
 - **Accent:** Signal red (default), Amber, Lime, Mint, Sky, Violet, White. It colours focus rings, the gear's ring, the sun, the location dot, progress bars and badges, and changes live.
 - **Clock:** Dot matrix (Doto 900), Bold (Inter 700), Thin (Inter 200), Mono (Space Mono Bold). Each is scaled and nudged so its digits match Doto's height and position, so photo cut-outs stay aligned (values in `CLOCK_FACES`, Theme.kt).
 - **App icons:** Original (the app's own icon), Glyph (the logo extracted as a white silhouette on dark glass: the icon's background colour is sampled just inside its edge and every pixel kept in proportion to how different it is), Dot (the same silhouette on a 19 x 19 dot grid). Focused icons turn dark on off-white.
-- **Photo cut-outs** are feathered (9 px blur on the 1920 grid) and drawn 20% see-through, so hidden parts of the digits still read faintly.
+- **Photo cut-outs** follow a skyline: in each column everything below the top of solid scenery is in front of the clock, smoothed and drawn with a crisp anti-aliased edge, with about 30% of the bottom row of digits covered. "Clock behind scenery" (on by default) can turn it off.
 
 ## Next ideas (from the household, 30 November 2026)
 - **Unified icons in the Nothing style.** Dock and app grid icons that look like one family (monochrome or dot-matrix treatment) instead of each app's own colours, with the real icon still recognisable. Decide: generated from the real icon (tint, outline, dot-matrix) or a curated icon pack.

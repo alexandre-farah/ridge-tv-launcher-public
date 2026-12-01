@@ -70,6 +70,9 @@ Other apps that publish a media session usually work too. Settings › Keep watc
 - Fonts: [Doto](https://fonts.google.com/specimen/Doto), [Inter](https://rsms.me/inter/) and [Space Mono](https://fonts.google.com/specimen/Space+Mono), all under the SIL Open Font License.
 - Ridge is not affiliated with Google, YouTube or any of the apps it works with.
 
+## Licence
+Ridge's code is under the [MIT License](LICENSE). The photos, icons and fonts it bundles keep their own licences, listed under Credits.
+
 ## For developers
 Kotlin and Jetpack Compose, minSdk 30. Build with JDK 17 and the Android SDK:
 

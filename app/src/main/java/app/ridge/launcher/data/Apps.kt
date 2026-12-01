@@ -29,6 +29,12 @@ data class LaunchableApp(
     }
 }
 
+/** Music apps that don't declare themselves as audio apps. */
+private val MUSIC_APPS = setOf(
+    app.ridge.launcher.media.MusicMode.YOUTUBE_MUSIC, "com.spotify.tv.android", "com.amazon.music.tv",
+    "com.apple.android.music", "deezer.android.tv", "com.aspiro.tidal", "com.soundcloud.android",
+)
+
 object Apps {
     private const val ICON_PX = 192
 
@@ -62,7 +68,7 @@ object Apps {
                         packageName = ri.activityInfo.packageName,
                         label = ri.loadLabel(pm).toString(),
                         icon = bitmap.asImageBitmap(),
-                        isMusic = ri.activityInfo.applicationInfo.category == ApplicationInfo.CATEGORY_AUDIO,
+                        isMusic = ri.activityInfo.applicationInfo.category == ApplicationInfo.CATEGORY_AUDIO || pkg in MUSIC_APPS,
                         glyph = glyph.asImageBitmap(),
                         dots = dots,
                         brand = Glyphs.brand(bitmap),

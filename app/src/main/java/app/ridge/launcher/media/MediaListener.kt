@@ -41,6 +41,7 @@ class MediaListener : NotificationListenerService() {
     private val main = Handler(Looper.getMainLooper())
     private val tracked = HashMap<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
     @Volatile private var activeProfile = LauncherSettings.DEFAULT_PROFILE_ID
+    @Volatile private var paused = false
     private var manager: MediaSessionManager? = null
 
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { list -> track(list.orEmpty()) }
@@ -54,7 +55,7 @@ class MediaListener : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
-        scope.launch { SettingsRepository(applicationContext).settings.collect { activeProfile = it.activeProfileId } }
+        scope.launch { SettingsRepository(applicationContext).settings.collect { activeProfile = it.activeProfileId; paused = it.recordingPaused } }
         val m = getSystemService(MediaSessionManager::class.java)
         manager = m
         val me = ComponentName(this, MediaListener::class.java)
@@ -105,6 +106,7 @@ class MediaListener : NotificationListenerService() {
         }
         // Why a session isn't recorded, without its content (adb logcat -s RidgeMedia), to check new apps.
         fun skip(why: String) { Log.i(TAG, "skip ${c.packageName}: $why state=${state?.state} keys=${meta?.keySet()?.sorted()}") }
+        if (paused) return skip("recording paused")
         if (meta == null || state == null) return skip("no metadata or state")
         if (state.state !in RECORDED_STATES) return skip("not playing")
         // Prime Video leaves the title empty and sends only a content id; Ridge looks the title up (PrimeTitles).
@@ -115,8 +117,13 @@ class MediaListener : NotificationListenerService() {
                 return skip("looking up the Prime title")
             }
         }
-        val title = prime?.name ?: (meta.getString(MediaMetadata.METADATA_KEY_TITLE)
-            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))?.trim()?.takeIf { it.isNotEmpty() } ?: return skip("no title")
+        val pkg = MusicMode.owner(applicationContext, c.packageName)
+        // YouTube Music on Google TV sends songs with empty title and artist, only the cover and length.
+        // Music still counts: it's saved under the app's own name, with the cover of whatever played last.
+        val named = prime?.name ?: (meta.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))?.trim()?.takeIf { it.isNotEmpty() }
+        val anonymousMusic = named == null && pkg != c.packageName
+        val title = named ?: (if (anonymousMusic) appLabel(pkg) else null) ?: return skip("no title")
         val subtitle = if (prime != null) null else listOf(
             MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM,
         ).firstNotNullOfOrNull { k -> meta.getString(k)?.trim()?.takeIf { it.isNotEmpty() && it != title } }
@@ -128,14 +135,15 @@ class MediaListener : NotificationListenerService() {
             .firstNotNullOfOrNull { meta.getBitmap(it) }
         val artUri = listOf(MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
             .firstNotNullOfOrNull { meta.getString(it)?.takeIf { s -> s.isNotBlank() } } ?: prime?.imageUrl
-        val pkg = c.packageName
         val profile = activeProfile
         c.sessionActivity?.let { Sessions.remember(pkg, title, it) }
 
         scope.launch {
             val dao = RidgeDatabase.get(applicationContext).history()
             val existing = dao.find(profile, pkg, title)
-            val art = existing?.artPath?.takeIf { File(it).exists() } ?: saveArt(pkg, title, bitmap, artUri)
+            // Anonymous music keeps one card whose cover follows the song that's playing.
+            val art = (if (anonymousMusic) null else existing?.artPath?.takeIf { File(it).exists() })
+                ?: saveArt(pkg, title, bitmap, artUri) ?: existing?.artPath
             dao.upsert(
                 HistoryItem(
                     profileId = profile,
@@ -150,6 +158,10 @@ class MediaListener : NotificationListenerService() {
             )
         }
     }
+
+    private fun appLabel(pkg: String): String? = runCatching {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrNull()
 
     /** Saves artwork as a small JPEG we own, from the session's bitmap or its art URI. */
     private fun saveArt(pkg: String, title: String, bitmap: Bitmap?, uri: String?): String? = runCatching {

@@ -100,6 +100,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                 onOpenSettings = { showSettings = true },
                 allAppsOpen = showAllApps,
                 onOpenAllApps = { showAllApps = true },
+                onRemoveCard = vm::removeCard,
             )
             if (showAllApps) {
                 AllAppsScreen(
@@ -123,6 +124,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                     photo = photo,
                     mediaAccess = mediaAccess,
                     onCheckMediaAccess = vm::refreshMediaAccess,
+                    onClearHistory = vm::clearHistory,
                     onOpenTvSettings = vm::openTvSettings,
                     onClose = { showSettings = false },
                 )

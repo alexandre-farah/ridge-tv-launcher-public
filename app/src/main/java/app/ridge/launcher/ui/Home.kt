@@ -21,6 +21,7 @@ import app.ridge.launcher.data.WeatherReading
 import app.ridge.launcher.data.Wmo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -62,6 +63,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -167,6 +171,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     allAppsOpen: Boolean,
     onOpenAllApps: () -> Unit,
+    onRemoveCard: (packageName: String, title: String) -> Unit,
 ) {
     // Which dock app is selected. Read only inside the hint and the shelf, so moving along the dock
     // recomposes those two small pieces, never the whole home screen (which used to rebuild the dock).
@@ -177,7 +182,19 @@ fun HomeScreen(
     val firstCard = remember { FocusRequester() }
     val appRequesters = remember(dock.size) { List(dock.size) { FocusRequester() } }
     val topRow = remember { FocusRequester() }
+    val musicCaption = remember { FocusRequester() }
     val now = rememberNow()
+    // The last song played, for a while after it stops ("Continue listening", Settings > Keep watching).
+    val musicApps = remember(apps) { apps.filter { it.isMusic }.map { it.packageName }.toSet() }
+    val lastMusic = remember(history, musicApps, settings.musicCaption, settings.musicHours, now) {
+        if (settings.musicCaption == "off") null
+        else history.firstOrNull {
+            !it.isOpened && it.packageName in musicApps &&
+                System.currentTimeMillis() - it.updatedAt < settings.musicHours * 3_600_000L
+        }
+    }
+    // Where the clock's digits end, so the caption sits just under them (photos place the clock per photo).
+    var clockBottom by remember { mutableIntStateOf(520) }
 
     // Start (and come back to Home) with focus on the first dock app.
     LaunchedEffect(resetKey, dock.isNotEmpty()) {
@@ -189,6 +206,16 @@ fun HomeScreen(
         runCatching { dockGroup.requestFocus() }.onFailure { runCatching { firstApp.requestFocus() } }
     }
     BackHandler(enabled = shelf) { closeShelf() }
+    // After a long press removes a card, focus moves to the first card left, or back to the dock.
+    val scope = rememberCoroutineScope()
+    val removeCard = { pkg: String, title: String ->
+        onRemoveCard(pkg, title)
+        scope.launch {
+            kotlinx.coroutines.delay(350)
+            runCatching { firstCard.requestFocus() }.onFailure { closeShelf() }
+        }
+        Unit
+    }
     // Coming back from All apps: focus returns to the dock's last app, where Right opened it.
     var allAppsWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(allAppsOpen) {
@@ -266,6 +293,7 @@ fun HomeScreen(
                             }
                         }
                     }
+                    SideEffect { clockBottom = look?.let { it.clockTop + it.clockSize + 30 } ?: 520 }
                     PhotoWallpaper(
                         look = look,
                         modifier = Modifier.fillMaxSize(),
@@ -274,6 +302,7 @@ fun HomeScreen(
                         BigClock(formatTime(now, settings.clock24), shadow = true, top = clockTop, size = clockSize, font = settings.clockFont)
                     }
                 } else if (solid != null || scene == null) {
+                    SideEffect { clockBottom = 520 }
                     SolidWallpaper(
                         color = solid?.let { Solids.colorOf(it, Color(settings.accent)) } ?: Color.Black,
                         modifier = Modifier.fillMaxSize(),
@@ -282,6 +311,7 @@ fun HomeScreen(
                         BigClock(formatTime(now, settings.clock24), font = settings.clockFont)
                     }
                 } else {
+                    SideEffect { clockBottom = 520 }
                     Wallpaper(
                         scene = scene,
                         modifier = Modifier.fillMaxSize(),
@@ -295,6 +325,18 @@ fun HomeScreen(
                     }
                 }
                 DotGrid()
+                lastMusic?.let { item ->
+                    Box(Modifier.fillMaxWidth().padding(top = clockBottom.px), contentAlignment = Alignment.TopCenter) {
+                        MusicCaption(
+                            item = item,
+                            style = settings.musicCaption,
+                            modifier = Modifier
+                                .focusRequester(musicCaption)
+                                .focusProperties { up = topRow; down = dockGroup },
+                            onClick = { onLaunch(item.packageName) },
+                        )
+                    }
+                }
                 Header(
                     date = now.format(DateTimeFormatter.ofPattern("EEE d MMM")),
                     place = settings.place?.name?.takeIf { settings.weatherActive },
@@ -326,7 +368,7 @@ fun HomeScreen(
                                     .focusProperties {
                                         left = if (i > 0) appRequesters[i - 1] else FocusRequester.Cancel
                                         right = if (i < dock.lastIndex) appRequesters[i + 1] else FocusRequester.Cancel
-                                        up = topRow
+                                        up = if (lastMusic != null) musicCaption else topRow
                                     },
                                 onFocus = { selected.value = app.packageName },
                                 onClick = { onLaunch(app.packageName) },
@@ -353,6 +395,7 @@ fun HomeScreen(
                 firstCard = firstCard,
                 onResume = onResume,
                 onOpenUpNext = onOpenUpNext,
+                onRemoveCard = removeCard,
             )
         }
     }
@@ -636,7 +679,6 @@ private fun Shelf(
     }
 }
 
-/** "S4 E7 · 24 min left · ends 21:27", from what the app told us. */
 /** "just now", "12 min ago", "3 h ago", "yesterday", "4 days ago". */
 private fun ago(at: Long): String {
     val mins = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(0)
@@ -649,6 +691,7 @@ private fun ago(at: Long): String {
     }
 }
 
+/** "S4 E7 · 24 min left · ends 21:27", from what the app told us. */
 private fun metaLine(item: HistoryItem, now: LocalDateTime, clock24: Boolean): String {
     val parts = mutableListOf<String>()
     item.subtitle?.let { parts += it }
@@ -675,7 +718,7 @@ private fun HistoryCard(card: ShelfCard, app: LaunchableApp?, modifier: Modifier
     }
     val shape = RoundedCornerShape(20.px)
     Column(
-        modifier.width(414.px).clickable(interactionSource = source, indication = null, onClick = onClick),
+        modifier.width(414.px).onLongOk(card.remove).clickable(interactionSource = source, indication = null, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(14.px),
     ) {
         Box(
@@ -733,6 +776,8 @@ class ShelfCard(
     val badge: String?,
     val updatedAt: Long,
     val open: () -> Unit,
+    /** Long-press OK: take the card off the shelf. */
+    val remove: () -> Unit,
 )
 
 /** The hint under the dock. Reads the selection itself, so a dock move only redraws this line. */
@@ -761,6 +806,7 @@ private fun ShelfArea(
     firstCard: FocusRequester,
     onResume: (HistoryItem) -> Unit,
     onOpenUpNext: (UpNextItem) -> Unit,
+    onRemoveCard: (packageName: String, title: String) -> Unit,
 ) {
     // Hidden below the screen most of the time: building 8 cards on every dock move made moving slow.
     val show by remember { derivedStateOf(visible) }
@@ -768,7 +814,9 @@ private fun ShelfArea(
     val selectedApp = dock.firstOrNull { it.packageName == selected.value }
     val music = remember(apps) { apps.filter { it.isMusic }.map { it.packageName }.toSet() }
     val appsByPkg = remember(apps) { apps.associateBy { it.packageName } }
-    val shows = { pkg: String -> if (selectedApp != null) pkg == selectedApp.packageName else pkg !in music }
+    val shows = { pkg: String ->
+        pkg !in settings.hiddenApps && (if (selectedApp != null) pkg == selectedApp.packageName else pkg !in music)
+    }
     // Dock apps that have never told Ridge what they play get a plain "opened" card instead.
     val watched = remember(history) { history.filter { !it.isOpened }.map { it.packageName }.toSet() }
     val dockPkgs = remember(dock) { dock.map { it.packageName }.toSet() }
@@ -784,6 +832,7 @@ private fun ShelfArea(
                 badge = null,
                 updatedAt = item.updatedAt,
                 open = { onResume(item) },
+                remove = { onRemoveCard(item.packageName, item.title) },
             )
         } +
         history.filter { !it.isOpened && !it.finished && shows(it.packageName) }.map { item ->
@@ -797,6 +846,7 @@ private fun ShelfArea(
                 badge = null,
                 updatedAt = item.updatedAt,
                 open = { onResume(item) },
+                remove = { onRemoveCard(item.packageName, item.title) },
             )
         } + upNext.filter { shows(it.packageName) }.map { next ->
             ShelfCard(
@@ -809,6 +859,8 @@ private fun ShelfArea(
                 badge = "Up next",
                 updatedAt = next.updatedAt,
                 open = { onOpenUpNext(next) },
+                // The Up next card comes from the finished episode; removing that drops the card.
+                remove = { onRemoveCard(next.packageName, next.show) },
             )
         }
     ).sortedByDescending { it.updatedAt }.take(8)

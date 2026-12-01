@@ -54,6 +54,12 @@ interface HistoryDao {
     @Query("SELECT * FROM history WHERE profileId = :profileId ORDER BY updatedAt DESC LIMIT 60")
     fun observe(profileId: String): Flow<List<HistoryItem>>
 
+    @Query("DELETE FROM history WHERE profileId = :profileId AND packageName = :pkg AND title = :title")
+    suspend fun remove(profileId: String, pkg: String, title: String)
+
+    @Query("DELETE FROM history WHERE profileId = :profileId")
+    suspend fun clear(profileId: String)
+
     @Query("DELETE FROM history WHERE profileId NOT IN (:keep)")
     suspend fun deleteOtherProfiles(keep: List<String>)
 }

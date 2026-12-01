@@ -92,6 +92,7 @@ fun SettingsScreen(
     photo: Photo?,
     mediaAccess: Boolean,
     onCheckMediaAccess: () -> Unit,
+    onClearHistory: () -> Unit,
     onOpenTvSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -162,7 +163,7 @@ fun SettingsScreen(
                     3 -> WallpaperSection(settings, onUpdate, firstControl, photo)
                     4 -> StyleSection(settings, dock, onUpdate, firstControl)
                     5 -> ClockSection(settings, onUpdate, firstControl)
-                    6 -> KeepWatchingSection(mediaAccess, onCheckMediaAccess, firstControl)
+                    6 -> KeepWatchingSection(mediaAccess, onCheckMediaAccess, firstControl, settings, dock, onUpdate, onClearHistory)
                     TV_SETTINGS -> TvSettingsSection(onOpenTvSettings, firstControl)
                 }
             }
@@ -470,7 +471,7 @@ private fun WallpaperSection(settings: LauncherSettings, onUpdate: ((LauncherSet
             SolidThumb(
                 color = Solids.colorOf(solid, Color(settings.accent)),
                 label = solid.label,
-                on = settings.wallpaper == solid.id,
+                on = Solids.byId(settings.wallpaper) == solid,
                 onClick = { onUpdate { it.copy(wallpaper = solid.id) } },
             )
         }
@@ -690,8 +691,31 @@ private fun ResultRow(text: String, modifier: Modifier, onClick: () -> Unit) {
 
 // ---------------------------------------------------------------- Keep watching
 
+/** How much each app tells Ridge while it plays (checked on a Google TV Streamer, December 2026). */
+private val APP_DETAIL = mapOf(
+    "com.stremio.one" to "Full details",
+    "com.disney.disneyplus" to "Full details",
+    "com.google.android.youtube.tv" to "Full details",
+    "bbc.iplayer.android" to "Full details",
+    "com.amazon.amazonvideo.livingroom" to "Title only",
+    "com.channel4.ondemand" to "Opened only",
+    "air.ITVMobilePlayer" to "Opened only",
+    "com.netflix.ninja" to "Opened only",
+)
+
+private val MUSIC_STYLES = listOf("off" to "Off", "plain" to "Plain", "artwork" to "Artwork", "dots" to "Dots")
+private val MUSIC_HOURS = listOf(2, 6, 24)
+
 @Composable
-private fun KeepWatchingSection(granted: Boolean, onCheck: () -> Unit, first: FocusRequester) {
+private fun KeepWatchingSection(
+    granted: Boolean,
+    onCheck: () -> Unit,
+    first: FocusRequester,
+    settings: LauncherSettings,
+    dock: List<LaunchableApp>,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onClearHistory: () -> Unit,
+) {
     Heading("Keep watching", "Built from what apps report while they play. It needs media access, which you grant once.")
     SettingRow {
         Sans("Media access", 28, Modifier.weight(1f), weight = FontWeight.Medium)
@@ -712,8 +736,66 @@ private fun KeepWatchingSection(granted: Boolean, onCheck: () -> Unit, first: Fo
         )
         Spacer(Modifier.height(8.px))
         Para("3. Come back here and press Check again.", color = Ink.Grey)
-    } else {
-        Para("Shows up as you watch. Each profile has its own history; whatever plays is saved to the active profile.", size = 15)
+        return
+    }
+    Para("Each profile has its own history; whatever plays is saved to the active profile. Long-press OK on a card to remove it.", size = 15)
+    Spacer(Modifier.height(24.px))
+
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Recording", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Mono(if (settings.recordingPaused) "Nothing new is saved" else "Saving what plays", 20, color = Ink.Grey)
+        Spacer(Modifier.width(16.px))
+        Pill("On", on = !settings.recordingPaused, onClick = { onUpdate { it.copy(recordingPaused = false) } })
+        Pill("Paused", on = settings.recordingPaused, onClick = { onUpdate { it.copy(recordingPaused = true) } })
+    }
+    Spacer(Modifier.height(16.px))
+
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Continue listening", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        MUSIC_STYLES.forEach { (id, label) ->
+            Pill(label, on = settings.musicCaption == id, onClick = { onUpdate { it.copy(musicCaption = id) } })
+        }
+    }
+    if (settings.musicCaption != "off") {
+        Spacer(Modifier.height(16.px))
+        SettingRow(Modifier.focusRestorer().focusGroup()) {
+            Sans("Stays for", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+            MUSIC_HOURS.forEach { h ->
+                Pill("$h h", on = settings.musicHours == h, onClick = { onUpdate { it.copy(musicHours = h) } })
+            }
+        }
+    }
+    Para("The last song you played shows under the clock; OK opens the app to carry on. YouTube Music counts as music when you open it from Ridge's YouTube Music icon.", size = 15)
+    Spacer(Modifier.height(28.px))
+
+    Mono("Apps on the shelf", 16, color = Ink.Muted)
+    Spacer(Modifier.height(16.px))
+    dock.filter { !it.isMusic }.forEach { app ->
+        val shown = app.packageName !in settings.hiddenApps
+        SettingRow(Modifier.padding(bottom = 12.px).focusRestorer().focusGroup()) {
+            Box(Modifier.size(52.px).clip(CircleShape).background(iconBackground(false))) { AppIcon(app, Modifier.fillMaxSize()) }
+            Sans(app.label, 26, Modifier.weight(1f), weight = FontWeight.Medium)
+            Mono(APP_DETAIL[app.packageName] ?: "Depends on the app", 18, color = Ink.Grey)
+            Spacer(Modifier.width(16.px))
+            Pill("Shown", on = shown, onClick = { onUpdate { it.copy(hiddenApps = it.hiddenApps - app.packageName) } })
+            Pill("Hidden", on = !shown, onClick = { onUpdate { it.copy(hiddenApps = it.hiddenApps + app.packageName) } })
+        }
+    }
+    Para("Full details: title, episode, picture and progress. Title only: the name and picture. Opened only: the app tells Ridge nothing, so its card just opens it.", size = 15)
+    Spacer(Modifier.height(28.px))
+
+    // One button, so focus never jumps: the first OK asks, a second OK clears, moving away cancels.
+    var confirm by remember { mutableStateOf(false) }
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Clear ${settings.activeProfile.name}'s history", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        if (confirm) Mono("Can't be undone", 20, color = Ink.Grey)
+        Spacer(Modifier.width(16.px))
+        Pill(
+            if (confirm) "Press OK again to clear" else "Clear history",
+            warn = confirm,
+            modifier = Modifier.onFocusChanged { if (!it.isFocused) confirm = false },
+            onClick = { if (confirm) { onClearHistory(); confirm = false } else confirm = true },
+        )
     }
 }
 

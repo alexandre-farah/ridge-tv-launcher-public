@@ -38,6 +38,14 @@ data class LauncherSettings(
     val iconStyle: String = "original",
     /** On photos with a cut-out, the clock sits behind the scenery; off keeps it in front everywhere. */
     val clockBehind: Boolean = true,
+    /** Keep watching: apps left off the shelf (package names). */
+    val hiddenApps: Set<String> = emptySet(),
+    /** The "Continue listening" line under the clock: "off", "plain", "artwork" or "dots". */
+    val musicCaption: String = "artwork",
+    /** How long after music stops the line stays, in hours. */
+    val musicHours: Int = 6,
+    /** While true, nothing new is saved to Keep watching (guests, surprises). */
+    val recordingPaused: Boolean = false,
 ) {
     val activeProfile: Profile get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.first()
     val weatherActive: Boolean get() = showWeather && place != null
@@ -67,6 +75,10 @@ private object Keys {
     val clockFont = stringPreferencesKey("clock_font")
     val iconStyle = stringPreferencesKey("icon_style")
     val clockBehind = booleanPreferencesKey("clock_behind")
+    val hiddenApps = stringPreferencesKey("hidden_apps")
+    val musicCaption = stringPreferencesKey("music_caption")
+    val musicHours = androidx.datastore.preferences.core.intPreferencesKey("music_hours")
+    val recordingPaused = booleanPreferencesKey("recording_paused")
 }
 
 class SettingsRepository(private val context: Context) {
@@ -101,6 +113,10 @@ class SettingsRepository(private val context: Context) {
             clockFont = p[Keys.clockFont] ?: defaults.clockFont,
             iconStyle = p[Keys.iconStyle] ?: defaults.iconStyle,
             clockBehind = p[Keys.clockBehind] ?: defaults.clockBehind,
+            hiddenApps = p[Keys.hiddenApps]?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: defaults.hiddenApps,
+            musicCaption = p[Keys.musicCaption] ?: defaults.musicCaption,
+            musicHours = p[Keys.musicHours] ?: defaults.musicHours,
+            recordingPaused = p[Keys.recordingPaused] ?: defaults.recordingPaused,
         )
     }
 
@@ -118,6 +134,10 @@ class SettingsRepository(private val context: Context) {
         p[Keys.clockFont] = s.clockFont
         p[Keys.iconStyle] = s.iconStyle
         p[Keys.clockBehind] = s.clockBehind
+        p[Keys.hiddenApps] = s.hiddenApps.joinToString(",")
+        p[Keys.musicCaption] = s.musicCaption
+        p[Keys.musicHours] = s.musicHours
+        p[Keys.recordingPaused] = s.recordingPaused
     }
 
     private fun encodeProfiles(list: List<Profile>): String =

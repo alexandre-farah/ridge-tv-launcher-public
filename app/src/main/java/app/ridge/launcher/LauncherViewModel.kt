@@ -1,5 +1,6 @@
 package app.ridge.launcher
 
+import app.ridge.launcher.media.MusicMode
 import android.app.ActivityOptions
 import android.app.Application
 import android.content.Intent
@@ -131,10 +132,23 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun launch(packageName: String) {
         if (!Apps.launch(getApplication(), packageName)) return
+        MusicMode.opened(getApplication(), packageName)
         // Note the opening for the active profile, for apps that never tell Ridge what they play.
         val profile = settings.value?.activeProfileId ?: return
         if (apps.value.firstOrNull { it.packageName == packageName }?.isMusic == true) return
         viewModelScope.launch(Dispatchers.IO) { history.upsert(HistoryItem.opened(profile, packageName, System.currentTimeMillis())) }
+    }
+
+    /** Takes one card off Keep watching (long press on the card). */
+    fun removeCard(packageName: String, title: String) {
+        val profile = settings.value?.activeProfileId ?: return
+        viewModelScope.launch(Dispatchers.IO) { history.remove(profile, packageName, title) }
+    }
+
+    /** Clears the active profile's Keep watching (Settings, Keep watching). */
+    fun clearHistory() {
+        val profile = settings.value?.activeProfileId ?: return
+        viewModelScope.launch(Dispatchers.IO) { history.clear(profile) }
     }
 
     /** Resume a card: the app's own "what's playing" intent while we still hold it, otherwise open the app. */

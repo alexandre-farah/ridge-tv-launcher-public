@@ -38,8 +38,12 @@ GLYPH_OFFSET, GLYPH_H, X0, X1 = 92, 248, 430, 1455
 DEFAULT_TOP = 130
 # The mask edge is blurred by this many pixels (on 1920 x 1080), and the scenery in front of the clock is
 # drawn this much see-through, so hidden parts of the digits still read faintly.
-FEATHER = 9
-SHOW_THROUGH = 0.2
+# Skyline masks: in each column, everything below the top of solid scenery is in front of the clock.
+# A run of RUN scenery pixels counts as solid (so stars, haze and stray specks in the sky are ignored);
+# the skyline is smoothed over SMOOTH columns and drawn with an EDGE-pixel anti-aliased edge.
+RUN = 14
+SMOOTH = 7
+EDGE = 2.0
 # Glyph top stays below the header lines and above the dock.
 GLYPH_MIN, GLYPH_MAX = 205, 540
 
@@ -65,6 +69,22 @@ def sky_probability(model, processor, img: Image.Image) -> np.ndarray:
     return torch.softmax(logits, dim=1)[0, SKY].numpy()
 
 
+def skyline_mask(scenery: np.ndarray) -> np.ndarray:
+    """1 below the skyline, 0 above it, with a smooth anti-aliased edge and no holes."""
+    h, w = scenery.shape
+    c = np.vstack([np.zeros((1, w), np.int32), np.cumsum(scenery, axis=0, dtype=np.int32)])
+    solid = (c[RUN:] - c[:-RUN]) >= RUN          # rows where RUN scenery pixels start, per column
+    top = np.where(solid.any(axis=0), solid.argmax(axis=0), h).astype(np.float32)
+    # Smooth the line: a median removes single-column spikes, then a short average softens steps.
+    pad = SMOOTH // 2
+    padded = np.pad(top, pad, mode='edge')
+    med = np.median(np.lib.stride_tricks.sliding_window_view(padded, SMOOTH), axis=1)
+    k = np.ones(3) / 3
+    smooth = np.convolve(np.pad(med, 1, mode='edge'), k, mode='valid')
+    ys = np.arange(h, dtype=np.float32)[:, None]
+    return np.clip((ys - smooth[None, :]) / EDGE + 0.5, 0, 1)
+
+
 def choose_clock(fg: np.ndarray):
     """Best (top padding, font size, overlap), or None. fg is 1 where scenery is in front.
 
@@ -83,9 +103,9 @@ def choose_clock(fg: np.ndarray):
             cut = int(gh * 0.7)
             top_cover = region[:cut].mean()
             bottom_cover = region[cut:].mean()
-            if top_cover > 0.10 or region.mean() > 0.30 or not 0.15 <= bottom_cover <= 0.65:
+            if top_cover > 0.06 or region.mean() > 0.22 or not 0.12 <= bottom_cover <= 0.5:
                 continue
-            score = -abs(bottom_cover - 0.4) - abs(g0 - (DEFAULT_TOP + GLYPH_OFFSET)) / 3000 - (360 - size) / 400
+            score = -abs(bottom_cover - 0.3) - abs(g0 - (DEFAULT_TOP + GLYPH_OFFSET)) / 3000 - (360 - size) / 400
             if best is None or score > best[0]:
                 best = (score, int(round(g0 - offset)), size, float(bottom_cover))
     return None if best is None else best[1:]
@@ -139,10 +159,8 @@ def main():
         img = crop_16_9(Image.open(os.path.join(PHOTOS, n)).convert('RGB'))
         p_sky = sky_probability(model, processor, img)
         # Placement uses a firm edge; what the TV draws is softer (see FEATHER and SHOW_THROUGH).
-        fg = (p_sky < 0.5).astype(np.float32)
-        soft = np.clip((0.7 - p_sky) / 0.4, 0, 1)
-        soft = np.asarray(Image.fromarray((soft * 255).astype(np.uint8), 'L').filter(ImageFilter.GaussianBlur(FEATHER)), np.float32) / 255
-        alpha = soft * (1 - SHOW_THROUGH)
+        alpha = skyline_mask(p_sky < 0.5)
+        fg = (alpha > 0.5).astype(np.float32)
         choice = choose_clock(fg)
         if choice is None:
             result[key] = {'mask': False, 'clockTop': DEFAULT_TOP}

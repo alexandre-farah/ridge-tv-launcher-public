@@ -745,6 +745,15 @@ private fun StyleSection(
     }
     Spacer(Modifier.height(32.px))
 
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Clock behind scenery", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Mono("Photos with a skyline", 20, color = Ink.Grey)
+        Spacer(Modifier.width(16.px))
+        Pill("On", on = settings.clockBehind, onClick = { onUpdate { it.copy(clockBehind = true) } })
+        Pill("Off", on = !settings.clockBehind, onClick = { onUpdate { it.copy(clockBehind = false) } })
+    }
+    Spacer(Modifier.height(18.px))
+
     Mono("App icons", 16, color = Ink.Muted)
     Spacer(Modifier.height(16.px))
     Row(Modifier.padding(6.px).focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.px)) {

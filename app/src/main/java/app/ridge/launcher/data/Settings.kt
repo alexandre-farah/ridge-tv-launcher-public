@@ -36,6 +36,8 @@ data class LauncherSettings(
     val clockFont: String = "dot",
     /** "original", "glyph" or "dot". */
     val iconStyle: String = "original",
+    /** On photos with a cut-out, the clock sits behind the scenery; off keeps it in front everywhere. */
+    val clockBehind: Boolean = true,
 ) {
     val activeProfile: Profile get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.first()
     val weatherActive: Boolean get() = showWeather && place != null
@@ -64,6 +66,7 @@ private object Keys {
     val accent = androidx.datastore.preferences.core.longPreferencesKey("accent")
     val clockFont = stringPreferencesKey("clock_font")
     val iconStyle = stringPreferencesKey("icon_style")
+    val clockBehind = booleanPreferencesKey("clock_behind")
 }
 
 class SettingsRepository(private val context: Context) {
@@ -97,6 +100,7 @@ class SettingsRepository(private val context: Context) {
             accent = p[Keys.accent] ?: defaults.accent,
             clockFont = p[Keys.clockFont] ?: defaults.clockFont,
             iconStyle = p[Keys.iconStyle] ?: defaults.iconStyle,
+            clockBehind = p[Keys.clockBehind] ?: defaults.clockBehind,
         )
     }
 
@@ -113,6 +117,7 @@ class SettingsRepository(private val context: Context) {
         p[Keys.accent] = s.accent
         p[Keys.clockFont] = s.clockFont
         p[Keys.iconStyle] = s.iconStyle
+        p[Keys.clockBehind] = s.clockBehind
     }
 
     private fun encodeProfiles(list: List<Profile>): String =

@@ -79,7 +79,8 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
             val dock = LauncherViewModel.dockApps(s, apps)
             val now = rememberNow()
             val photo = rememberCurrentPhoto(s, weather, previewSky, now)
-            CompositionLocalProvider(LocalIconStyle provides s.iconStyle) {
+            val notificationPage: (() -> Unit)? = if (vm.notificationAccessPage != null) vm::openNotificationAccess else null
+            CompositionLocalProvider(LocalIconStyle provides s.iconStyle, LocalNotificationAccess provides notificationPage) {
             HomeScreen(
                 settings = s,
                 dock = dock,

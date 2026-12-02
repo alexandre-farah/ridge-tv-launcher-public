@@ -708,6 +708,9 @@ private val APP_DETAIL = mapOf(
 private val MUSIC_STYLES = listOf("off" to "Off", "plain" to "Plain", "artwork" to "Artwork", "dots" to "Dots")
 private val MUSIC_HOURS = listOf(2, 6, 24)
 
+/** Opens the TV's notification access page for Ridge; null on TVs without one (most Google TV builds). */
+val LocalNotificationAccess = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 private fun KeepWatchingSection(
     granted: Boolean,
@@ -727,9 +730,21 @@ private fun KeepWatchingSection(
         Pill("Check again", modifier = Modifier.focusRequester(first), onClick = onCheck)
     }
     if (!granted) {
+        val openPage = LocalNotificationAccess.current
+        if (openPage != null) {
+            // This TV has the page: one switch.
+            SettingRow(Modifier.focusRestorer().focusGroup()) {
+                Sans("Notification access", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+                Pill("Open", onClick = openPage)
+            }
+            Para("Switch on Ridge on that page, then come back and press Check again.", color = Ink.Grey)
+            return
+        }
+        Para("This TV has no menu for it, so it's granted once from a computer or phone on the same Wi-Fi. The easiest way is Ridge Setup (see Ridge's page on GitHub), which does it for you. By hand:", color = Ink.Grey)
+        Spacer(Modifier.height(8.px))
         Para("1. On the TV: Settings › System › Developer options, turn on Wireless debugging.", color = Ink.Grey)
         Spacer(Modifier.height(8.px))
-        Para("2. On a computer on the same Wi-Fi, pair and connect with adb, then run:", color = Ink.Grey)
+        Para("2. Pair and connect with adb, then run:", color = Ink.Grey)
         Spacer(Modifier.height(8.px))
         BasicText(
             "adb shell cmd notification allow_listener ${app.ridge.launcher.media.MediaListener.COMPONENT}",

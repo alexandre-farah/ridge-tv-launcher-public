@@ -2,6 +2,7 @@ package app.ridge.launcher
 
 import app.ridge.launcher.media.MusicMode
 import app.ridge.launcher.home.HomeWatch
+import app.ridge.launcher.setup.SelfSetup
 import android.app.ActivityOptions
 import android.app.Application
 import android.content.Intent
@@ -184,6 +185,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The TV's own Android settings, for anything Ridge doesn't cover. */
+    /** The TV's notification access page for Ridge, where the TV has one; null otherwise. */
+    val notificationAccessPage: Intent? = SelfSetup.notificationAccessIntent(app)
+
+    fun openNotificationAccess() {
+        notificationAccessPage?.let { runCatching { getApplication<Application>().startActivity(it) } }
+    }
+
     /** The TV's accessibility settings, where "Ridge Home button" is switched on. */
     fun openAccessibilitySettings() {
         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

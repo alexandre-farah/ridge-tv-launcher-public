@@ -13,35 +13,37 @@ A calm home screen for Google TV and Android TV. A big clock tucked behind a lan
 - **Remote first.** Everything works with the arrows, OK and Back.
 
 ## Install on your TV
-You need a Google TV or Android TV running Android 11 or newer (Chromecast with Google TV, Google TV Streamer, most smart TVs with Google TV). No computer is needed for steps 1 to 4.
+You need a Google TV or Android TV running Android 11 or newer (Chromecast with Google TV, Google TV Streamer, most smart TVs with Google TV).
 
-**1. Allow apps from outside the Play Store.** On the TV, install **Downloader** (by AFTVnews) from the Play Store. Then go to Settings › Apps › Security & restrictions › Unknown sources and switch on **Downloader**. If you don't see that menu: Settings › System › About, press OK on **Android TV OS build** seven times to turn on developer options, then try again.
+### The easy way: Ridge Setup, from a computer
+Ridge Setup installs Ridge over Wi-Fi and switches everything on for you: the Home button opens Ridge and Keep watching works straight away. It downloads Google's official Android tools and the latest Ridge by itself.
 
-**2. Download and install Ridge.** Open Downloader and enter this address:
+1. **Download Ridge Setup** on a computer that's on the same Wi-Fi as the TV:
+   - Windows: [Ridge-Setup-Windows.zip](https://github.com/crispyastrologer/RidgeTVLauncher/releases/latest/download/Ridge-Setup-Windows.zip)
+   - Mac or Linux: [Ridge-Setup-Mac-Linux.zip](https://github.com/crispyastrologer/RidgeTVLauncher/releases/latest/download/Ridge-Setup-Mac-Linux.zip)
+2. **Unzip it and open Ridge Setup:** on Windows double-click `Ridge Setup.bat` (if Windows warns you, choose More info › Run anyway); on a Mac, right-click `Ridge Setup.command` › Open (only the first time); on Linux run `bash ridge-setup.sh`.
+3. **On the TV**, as Ridge Setup asks:
+   - Settings › System › About: press OK on **Android TV OS build** seven times (this turns on Developer options).
+   - Settings › System › Developer options › **Wireless debugging** › On, then **Pair device with pairing code**.
+4. **Type the address and the 6-digit code** the TV shows into Ridge Setup. It pairs, installs Ridge, switches on the Home button and Keep watching, and opens Ridge. A short walkthrough on the TV sets up profiles, your location and the dock.
 
-```
-https://github.com/crispyastrologer/RidgeTVLauncher/releases/latest/download/Ridge.apk
-```
+You can switch Wireless debugging off again afterwards. To update Ridge later, run Ridge Setup again.
 
-Press **Install** when it's downloaded, then **Done**. (You can delete the downloaded file afterwards.)
-
-**3. Open Ridge.** It's in your apps list. A short walkthrough sets up profiles, your location for the weather and the dock. You can skip any step and change everything later in Settings (the gear, top right).
-
-**4. Make the Home button open Ridge.** Google TV always sends the Home button to its own home screen, so Ridge comes with a small helper that brings Ridge back instead. Settings › System › Accessibility › **Ridge Home button** › On. It only notices when Google TV's home screen opens; it doesn't read anything on screen. (The walkthrough has a button that takes you there.)
-
-**5. Optional: turn on Keep watching.** Android only lets an app read what other apps are playing after a one-time permission that the TV has no menu for, so it's given once over the network from a computer or an Android phone:
-1. On the TV: Settings › System › Developer options › **Wireless debugging** › On, then **Pair device with pairing code**. Note the address and code it shows.
-2. On a computer with [Android platform tools](https://developer.android.com/tools/releases/platform-tools) (or an ADB app on an Android phone), run, using your TV's numbers:
+### Without a computer
+1. On the TV, install **Downloader** (by AFTVnews) from the Play Store, then switch it on under Settings › Apps › Security & restrictions › Unknown sources. (No such menu? Turn on Developer options as above first.)
+2. Open Downloader and enter this address, then press **Install**:
    ```
-   adb pair 192.168.1.50:37000 123456
-   adb connect 192.168.1.50:41000
+   https://github.com/crispyastrologer/RidgeTVLauncher/releases/latest/download/Ridge.apk
+   ```
+3. Open Ridge from your apps. The walkthrough takes you to the one switch the Home button needs: Settings › System › Accessibility › **Ridge Home button** › On. (It only notices when Google TV's home screen opens; it reads nothing on screen.)
+4. Keep watching needs a permission the TV usually has no menu for. Run Ridge Setup from a computer once (above), or give it by hand with [adb](https://developer.android.com/tools/releases/platform-tools):
+   ```
    adb shell cmd notification allow_listener app.ridge.launcher/app.ridge.launcher.media.MediaListener
    ```
-   The first address is the pairing one; the second is the one shown on the Wireless debugging screen itself.
-3. In Ridge: Settings › Keep watching › **Check again**. You can switch Wireless debugging off afterwards.
+   If your TV does have a notification access page, Ridge shows a button for it in Settings › Keep watching instead.
 
 ### Updating
-Download the new version the same way (step 2) and install it over the old one. Your settings and history stay.
+Run Ridge Setup again, or download the new version with Downloader and install it over the old one. Your settings and history stay. (Copies of Ridge built from source before version 1.0.0 were signed differently: those need uninstalling first, and Ridge Setup offers to do that.)
 
 ### Going back to Google TV's home
 Switch off Settings › System › Accessibility › Ridge Home button, or uninstall Ridge (Settings › Apps › Ridge › Uninstall). Google TV's own home is never changed or disabled, so it's always there to go back to.
@@ -85,5 +87,6 @@ The APK lands in `app/build/outputs/apk/release/`. Release builds are signed wit
 - `docs/SPEC.md`: how everything behaves, per-app findings and the to-do list.
 - `docs/DESIGN.md` and `design/mockup.html`: the visual language and the original design (open the mockup in a browser; arrows, Enter and Esc act as the remote).
 - `tools/scenes.py`, `tools/lawnicons.py`, `tools/tv_icons.py`, `tools/photo_masks.py`: generate the scene art, icons and photo masks.
+- `tools/setup/`: Ridge Setup (`ridge-setup.ps1` for Windows, `ridge-setup.sh` for Mac and Linux); `package.py` builds the zips attached to each release, next to `Ridge.apk`.
 
 The project was built with [Claude Code](https://claude.com/claude-code); `CLAUDE.md` holds its working notes if you want to continue it the same way.

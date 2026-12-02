@@ -32,6 +32,7 @@ class HomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         preferSmoothDisplayMode()
+        app.ridge.launcher.setup.SelfSetup.run(this)
         // Apps may have been installed or removed, and access granted, while another app was in front.
         vm.refreshApps()
         vm.refreshMediaAccess()

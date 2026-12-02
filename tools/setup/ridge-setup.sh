@@ -58,7 +58,12 @@ read -r -p "Wi-Fi pairing code (6 digits): " CODE
 PAIR=$(echo "$PAIR" | tr -d '[:space:]'); CODE=$(echo "$CODE" | tr -d '[:space:]')
 
 step "Pairing"
-OUT=$("$ADB" pair "$PAIR" "$CODE" 2>&1)
+# A used or mistyped code can leave adb waiting forever, so give pairing 30 seconds.
+"$ADB" pair "$PAIR" "$CODE" > "$WORK/pair.txt" 2>&1 &
+PID=$!
+for _ in $(seq 30); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
+if kill -0 "$PID" 2>/dev/null; then kill "$PID"; fail "Pairing timed out. On the TV, close the pairing screen and open it again (each code works once), then run Ridge Setup again with the new address and code."; fi
+OUT=$(cat "$WORK/pair.txt")
 echo "$OUT" | grep -q "Successfully paired" || fail "Pairing didn't work:
 $OUT
 Check the address and code (the code changes each time the pairing screen opens) and run Ridge Setup again."

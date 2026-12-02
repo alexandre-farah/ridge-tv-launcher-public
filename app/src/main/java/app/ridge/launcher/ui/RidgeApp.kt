@@ -80,7 +80,8 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
             val now = rememberNow()
             val photo = rememberCurrentPhoto(s, weather, previewSky, now)
             val notificationPage: (() -> Unit)? = if (vm.notificationAccessPage != null) vm::openNotificationAccess else null
-            CompositionLocalProvider(LocalIconStyle provides s.iconStyle, LocalNotificationAccess provides notificationPage) {
+            val homeSwitch: ((Boolean) -> Unit)? = if (vm.canSwitchHome) vm::setHomeButton else null
+            CompositionLocalProvider(LocalIconStyle provides s.iconStyle, LocalNotificationAccess provides notificationPage, LocalHomeSwitch provides homeSwitch) {
             HomeScreen(
                 settings = s,
                 dock = dock,
@@ -91,7 +92,8 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                 previewSky = previewSky,
                 photo = photo,
                 animate = !showSettings && !showAllApps,
-                resetKey = homePresses,
+                // Changes when the walkthrough finishes too, so Home then starts on the dock.
+                resetKey = homePresses * 2 + if (s.firstRunDone) 1 else 0,
                 gearRequester = gear,
                 onLaunch = vm::launch,
                 onResume = vm::resume,

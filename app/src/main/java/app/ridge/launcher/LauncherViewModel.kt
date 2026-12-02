@@ -188,6 +188,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** The TV's notification access page for Ridge, where the TV has one; null otherwise. */
     val notificationAccessPage: Intent? = SelfSetup.notificationAccessIntent(app)
 
+    /** Ridge can switch its Home button helper itself (it holds WRITE_SECURE_SETTINGS). */
+    val canSwitchHome: Boolean = SelfSetup.canWriteSecureSettings(app)
+
+    fun setHomeButton(on: Boolean) {
+        SelfSetup.setHomeWanted(getApplication(), on)
+        _homeButton.value = HomeWatch.isOn(getApplication())
+    }
+
     fun openNotificationAccess() {
         notificationAccessPage?.let { runCatching { getApplication<Application>().startActivity(it) } }
     }
@@ -206,11 +214,35 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         private const val DEFAULT_DOCK_SIZE = 6
 
-        /** The dock as installed apps: the saved order, or the first few apps until the user edits it. */
+        /**
+         * Well-known watching apps, in the order a new dock lists them. A fresh install's dock is the ones of
+         * these that are installed, topped up with other TV apps (never Ridge's own helpers like settings,
+         * stores or galleries) until the user edits it.
+         */
+        private val WATCHING_APPS = listOf(
+            "com.netflix.ninja", "com.google.android.youtube.tv", "com.disney.disneyplus", "com.amazon.amazonvideo.livingroom",
+            "com.stremio.one", "bbc.iplayer.android", "air.ITVMobilePlayer", "com.channel4.ondemand", "com.channel5.my5",
+            "com.apple.atve.androidtv.appletv", "com.wbd.stream", "com.hbo.hbonow", "com.plexapp.android", "org.jellyfin.androidtv",
+            "org.xbmc.kodi", "com.cbs.ott", "com.peacocktv.peacockandroid", "tv.pluto.android", "com.crunchyroll.crunchyroid",
+            "com.spotify.tv.android", "com.google.android.youtube.tvmusic", "tv.twitch.android.app", "com.nowtv.uk",
+        )
+        private val NOT_FOR_DOCK = setOf(
+            "com.android.tv.settings", "com.android.vending", "com.google.android.play.games", "com.android.gallery3d",
+            "com.google.android.apps.photos", "com.google.android.videos", "com.google.android.tvrecommendations",
+        )
+
+        /** The dock as installed apps: the saved order, or a sensible default until the user edits it. */
         fun dockApps(settings: LauncherSettings, apps: List<LaunchableApp>): List<LaunchableApp> {
             val byPkg = apps.associateBy { it.packageName }
-            val saved = settings.dock ?: return apps.take(DEFAULT_DOCK_SIZE)
+            val saved = settings.dock ?: return defaultDock(apps)
             return saved.mapNotNull { byPkg[it] }
+        }
+
+        private fun defaultDock(apps: List<LaunchableApp>): List<LaunchableApp> {
+            val byPkg = apps.associateBy { it.packageName }
+            val known = WATCHING_APPS.mapNotNull { byPkg[it] }
+            val others = apps.filter { it !in known && it.packageName !in NOT_FOR_DOCK && !it.packageName.contains("launcher") }
+            return (known + others).take(DEFAULT_DOCK_SIZE)
         }
     }
 }

@@ -708,6 +708,9 @@ private val APP_DETAIL = mapOf(
 private val MUSIC_STYLES = listOf("off" to "Off", "plain" to "Plain", "artwork" to "Artwork", "dots" to "Dots")
 private val MUSIC_HOURS = listOf(2, 6, 24)
 
+/** Switches the Home button helper on or off; null unless Ridge holds WRITE_SECURE_SETTINGS (Ridge Setup). */
+val LocalHomeSwitch = androidx.compose.runtime.staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
+
 /** Opens the TV's notification access page for Ridge; null on TVs without one (most Google TV builds). */
 val LocalNotificationAccess = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
@@ -833,12 +836,24 @@ private fun TvSettingsSection(onOpen: () -> Unit, first: FocusRequester, homeBut
 /** Whether the remote's Home button opens Ridge, and how to switch it on (no computer needed). */
 @Composable
 private fun HomeButtonRows(on: Boolean, onOpenAccessibility: () -> Unit, onCheck: () -> Unit, first: FocusRequester?) {
+    val setHome = LocalHomeSwitch.current
+    val firstMod = if (first != null) Modifier.focusRequester(first) else Modifier
+    if (setHome != null) {
+        // Ridge Setup gave Ridge the permission to switch its helper itself: a plain On or Off.
+        SettingRow(Modifier.focusRestorer().focusGroup()) {
+            Sans("Home button opens Ridge", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+            Pill("On", on = on, modifier = firstMod, onClick = { setHome(true) })
+            Pill("Off", on = !on, onClick = { setHome(false) })
+        }
+        Para("Off sends the remote's Home button back to Google TV's own home screen.", size = 15)
+        return
+    }
     SettingRow(Modifier.focusRestorer().focusGroup()) {
         Sans("Home button opens Ridge", 28, Modifier.weight(1f), weight = FontWeight.Medium)
         Box(Modifier.size(12.px).clip(CircleShape).background(if (on) Ink.Paper else Ink.Accent))
         Mono(if (on) "On" else "Off", 20, color = Ink.Grey)
         Spacer(Modifier.width(16.px))
-        Pill("Accessibility settings", modifier = if (first != null) Modifier.focusRequester(first) else Modifier, onClick = onOpenAccessibility)
+        Pill("Accessibility settings", modifier = firstMod, onClick = onOpenAccessibility)
         Pill("Check again", onClick = onCheck)
     }
     if (!on) {
@@ -925,7 +940,8 @@ fun FirstRunScreen(
                 val back = { runCatching { next.requestFocus() }; Unit }
                 when (step) {
                     0 -> ProfilesSection(settings, onUpdate, onAsk, back, firstControl)
-                    1 -> WeatherSection(settings, onUpdate, onAsk, onSearchPlaces, onChoosePlace, firstControl)
+                    // Picking a place closes the result list under the focus; hand focus to Next.
+                    1 -> WeatherSection(settings, onUpdate, onAsk, onSearchPlaces, { place -> onChoosePlace(place); back() }, firstControl)
                     2 -> DockSection(apps, dock, moving, { moving = it }, onUpdate, firstControl)
                     3 -> {
                         Heading("Home button", "Make the remote's Home button open Ridge instead of Google TV's home screen.")

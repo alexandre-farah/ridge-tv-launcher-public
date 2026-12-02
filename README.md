@@ -41,17 +41,16 @@ You can switch Wireless debugging off again afterwards. To update Ridge later, r
    https://github.com/crispyastrologer/RidgeTVLauncher/releases/latest/download/Ridge.apk
    ```
 3. Open Ridge from your apps. The walkthrough takes you to the one switch the Home button needs: Settings › System › Accessibility › **Ridge Home button** › On. (It only notices when Google TV's home screen opens; it reads nothing on screen.)
-4. Keep watching needs a permission the TV usually has no menu for. Run Ridge Setup from a computer once (above), or give it by hand with [adb](https://developer.android.com/tools/releases/platform-tools):
+4. Keep watching needs notification access. On TVs that have that page (the Google TV Streamer does, under Settings › Privacy), Ridge shows an **Open** button in the walkthrough and in Settings › Keep watching: switch Ridge on there. Otherwise run Ridge Setup from a computer once (above), or give it by hand with [adb](https://developer.android.com/tools/releases/platform-tools):
    ```
    adb shell cmd notification allow_listener app.ridge.launcher/app.ridge.launcher.media.MediaListener
    ```
-   If your TV does have a notification access page, Ridge shows a button for it in Settings › Keep watching instead.
 
 ### Updating
 Run Ridge Setup again, or download the new version with Downloader and install it over the old one. Your settings and history stay. (Copies of Ridge built from source before version 1.0.0 were signed differently: those need uninstalling first, and Ridge Setup offers to do that.)
 
 ### Going back to Google TV's home
-Switch off Settings › System › Accessibility › Ridge Home button, or uninstall Ridge (Settings › Apps › Ridge › Uninstall). Google TV's own home is never changed or disabled, so it's always there to go back to.
+In Ridge: Settings › TV settings › Home button opens Ridge › Off (after Ridge Setup), or switch off Settings › System › Accessibility › Ridge Home button, or uninstall Ridge (Settings › Apps › Ridge › Uninstall). Google TV's own home is never changed or disabled, so it's always there to go back to.
 
 ## How well each app works with Keep watching
 Ridge can only show what each app reports while it plays:

@@ -182,7 +182,7 @@ def mountains():
     return {
         'id': 'mountains', 'label': 'Mountains',
         'sky': [0xFF16181B, 0xFF34363B, 0xFF847E75, 0xFF57534D],
-        'sun': [1500, 300], 'sunR': 44,
+        'sun': [1680, 290], 'sunR': 44,
         'back': back, 'front': front, 'glints': [],
     }
 
@@ -222,7 +222,7 @@ def dunes():
     return {
         'id': 'dunes', 'label': 'Dunes',
         'sky': [0xFF1D1A17, 0xFF4A4038, 0xFFA58E74, 0xFF6E5E4E],
-        'sun': [420, 300], 'sunR': 44,
+        'sun': [240, 300], 'sunR': 44,
         'back': back, 'front': front, 'glints': [],
     }
 
@@ -280,7 +280,7 @@ def skyline():
     return {
         'id': 'skyline', 'label': 'Skyline',
         'sky': [0xFF121419, 0xFF2C2F38, 0xFF6E6A68, 0xFF3A3A3E],
-        'sun': [1480, 280], 'sunR': 44,
+        'sun': [1680, 270], 'sunR': 44,
         'back': back, 'front': front, 'glints': [],
     }
 
@@ -322,7 +322,7 @@ def sea():
         gap *= 1.11
     # The sun's path on the water: short bars under the sun, wider and sparser toward us.
     glints = []
-    sx = 1500
+    sx = 1680
     y, gap = horizon + 10, 5.0
     while y < 860:
         k = (y - horizon) / 400
@@ -341,7 +341,7 @@ def sea():
     return {
         'id': 'sea', 'label': 'Sea',
         'sky': [0xFF171A1E, 0xFF353A40, 0xFF8A8780, 0xFF60605D],
-        'sun': [1500, 330], 'sunR': 44,
+        'sun': [1680, 330], 'sunR': 44,
         'back': back, 'front': front, 'glints': glints,
     }
 

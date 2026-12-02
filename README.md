@@ -2,15 +2,22 @@
 
 A calm home screen for Google TV and Android TV. A big clock tucked behind a landscape that follows the weather outside, round app icons, and a Keep watching shelf one press down. Up to five profiles, each with their own history.
 
-![Ridge's scenes](design/screens/scenes-new.png)
+![Ridge on a TV: a sunset photo wallpaper with the dot-matrix clock](design/screens/readme-photo-sunset.jpg)
 
 ## What it does
-- **Wallpapers that follow the weather.** Four drawn scenes (Mountains, Dunes, Skyline, Sea) with the clock tucked behind the landscape, 61 photos that change with the time of day and the weather, or a plain colour. Rain, snow, mist, clouds, stars and a moon at night, from the live forecast.
+- **A dot-matrix clock**, big and quiet, tucked behind the scenery: in photos the trees, hills and rooftops sit in front of its digits. Bold, thin and monospaced faces are there too.
+- **Wallpapers that follow the weather.** Four drawn scenes (Mountains, Dunes, Skyline, Sea), 61 photos that change with the time of day and the weather, or a plain colour. Rain, snow, mist, clouds, stars and a moon at night, from the live forecast.
 - **A dock of up to seven apps.** Choose them in Settings. Press Right past the last app for every app on the TV.
 - **Keep watching.** Press Down from the dock: what you were watching, newest first, with a picture and how much is left. Select an app first to see only that app. When you finish an episode, an "Up next" card for the next one appears.
 - **Profiles.** Up to five, each with their own Keep watching.
 - **Style.** Accent colour, four clock faces, and app icons as the originals or in matching line, dot and colour styles.
 - **Remote first.** Everything works with the arrows, OK and Back.
+
+![The clock behind a snowy fir at dawn, and behind the hills at sunset](design/screens/readme-cutout.jpg)
+
+![The four drawn scenes: Mountains, Dunes, Skyline and Sea](design/screens/readme-scenes.jpg)
+
+![A dawn photo wallpaper](design/screens/readme-photo-dawn.jpg)
 
 ## Install on your TV
 You need a Google TV or Android TV running Android 11 or newer (Chromecast with Google TV, Google TV Streamer, most smart TVs with Google TV).
@@ -86,6 +93,7 @@ The APK lands in `app/build/outputs/apk/release/`. Release builds are signed wit
 
 - `docs/SPEC.md`: how everything behaves, per-app findings and the to-do list.
 - `docs/DESIGN.md` and `design/mockup.html`: the visual language and the original design (open the mockup in a browser; arrows, Enter and Esc act as the remote).
+- `tools/readme_shots.py`: renders the pictures in this README from the app's own assets (scenes, photos, masks, fonts, icons).
 - `tools/scenes.py`, `tools/lawnicons.py`, `tools/tv_icons.py`, `tools/photo_masks.py`: generate the scene art, icons and photo masks.
 - `tools/setup/`: Ridge Setup (`ridge-setup.ps1` for Windows, `ridge-setup.sh` for Mac and Linux); `package.py` builds the zips attached to each release, next to `Ridge.apk`.
 

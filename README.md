@@ -13,8 +13,6 @@ A calm home screen for Google TV and Android TV. A big clock tucked behind a lan
 - **Style.** Accent colour, four clock faces, and app icons as the originals or in matching line, dot and colour styles.
 - **Remote first.** Everything works with the arrows, OK and Back.
 
-![The clock behind a snowy fir at dawn, and behind the hills at sunset](design/screens/readme-cutout.jpg)
-
 ![The four drawn scenes: Mountains, Dunes, Skyline and Sea](design/screens/readme-scenes.jpg)
 
 ![A dawn photo wallpaper](design/screens/readme-photo-dawn.jpg)

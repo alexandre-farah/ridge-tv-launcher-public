@@ -160,17 +160,13 @@ def main():
         Image.open(png).convert('RGB').save(os.path.join(OUT, name + '.jpg'), 'JPEG', quality=86, optimize=True)
         print(name, 'ok')
 
-    # A 2 x 2 grid of the scenes, and a close-up of the clock behind the scenery in two photos.
+    # A 2 x 2 grid of the scenes.
     shot = lambda n: Image.open(os.path.join(OUT, n + '.jpg'))
     grid = Image.new('RGB', (1920, 1080))
     for i, n in enumerate(['readme-scene-mountains', 'readme-scene-dunes', 'readme-scene-skyline', 'readme-scene-sea']):
         grid.paste(shot(n).resize((960, 540), Image.LANCZOS), ((i % 2) * 960, (i // 2) * 540))
     grid.save(os.path.join(OUT, 'readme-scenes.jpg'), 'JPEG', quality=86, optimize=True)
-    pair = Image.new('RGB', (1920, 560))
-    pair.paste(shot('readme-photo-dawn').crop((760, 140, 1720, 700)), (0, 0))      # the fir in front of the 2
-    pair.paste(shot('readme-photo-sunset').crop((780, 60, 1740, 620)), (960, 0))   # the hills over the digits' feet
-    pair.save(os.path.join(OUT, 'readme-cutout.jpg'), 'JPEG', quality=86, optimize=True)
-    print('grid and close-up ok')
+    print('grid ok')
 
 
 main()

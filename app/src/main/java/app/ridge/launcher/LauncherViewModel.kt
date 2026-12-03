@@ -1,6 +1,10 @@
 package app.ridge.launcher
 
+import app.ridge.launcher.data.Suggestions
+import app.ridge.launcher.data.Suggestion
 import app.ridge.launcher.media.MusicMode
+import app.ridge.launcher.media.NowPlaying
+import app.ridge.launcher.extras.Extras
 import app.ridge.launcher.home.HomeWatch
 import app.ridge.launcher.setup.SelfSetup
 import android.app.ActivityOptions
@@ -44,6 +48,37 @@ import kotlinx.coroutines.withContext
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = SettingsRepository(app)
     private val history = RidgeDatabase.get(app).history()
+
+    private val _suggestions = MutableStateFlow<List<Suggestion>>(emptyList())
+    /** What apps suggest right now; read again each time Ridge comes to the front. */
+    val suggestions: StateFlow<List<Suggestion>> = _suggestions.asStateFlow()
+
+    private fun refreshSuggestions() {
+        viewModelScope.launch(Dispatchers.IO) { _suggestions.value = Suggestions.load(getApplication()) }
+    }
+
+    /** Opens a suggestion where its app says; the app itself when that link doesn't work. */
+    fun openSuggestion(item: Suggestion) {
+        app.ridge.launcher.media.MusicMode.opened(getApplication(), item.packageName)
+        if (!Suggestions.open(getApplication(), item)) launch(item.packageName)
+    }
+
+    val extras = Extras(app)
+    val nowPlaying = NowPlaying(app)
+    private var calendarJob: kotlinx.coroutines.Job? = null
+
+    /** The music card and calendar only run while Ridge is on screen. */
+    fun onShown() {
+        nowPlaying.start()
+        refreshSuggestions()
+        calendarJob?.cancel()
+        calendarJob = viewModelScope.launch { extras.refreshWhileVisible() }
+    }
+
+    fun onHidden() {
+        nowPlaying.stop()
+        calendarJob?.cancel()
+    }
 
     val settings: StateFlow<LauncherSettings?> =
         repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)

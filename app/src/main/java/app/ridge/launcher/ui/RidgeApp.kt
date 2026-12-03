@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ridge.launcher.LauncherViewModel
 import app.ridge.launcher.data.Condition
@@ -34,7 +35,12 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
     val mediaAccess by vm.mediaAccess.collectAsStateWithLifecycle()
     val homeButton by vm.homeButton.collectAsStateWithLifecycle()
     val upNext by vm.upNext.collectAsStateWithLifecycle()
+    val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val artFallback by vm.artFallback.collectAsStateWithLifecycle()
+    val track by vm.nowPlaying.track.collectAsStateWithLifecycle()
+    val calendar by vm.extras.calendar.collectAsStateWithLifecycle()
+    val lights by vm.extras.lights.collectAsStateWithLifecycle()
+    val activity = LocalContext.current as android.app.Activity
     var showSettings by remember { mutableStateOf(false) }
     var showAllApps by remember { mutableStateOf(false) }
     var request by remember { mutableStateOf<TextRequest?>(null) }
@@ -76,6 +82,7 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                 Ink.lightState.value = lightHome
                 Ink.accentState.value = if (accentHome) Color(0xFF111111) else Color(s.accent)
             }
+            SelectionPulse(s.selectionPulse)
             val dock = LauncherViewModel.dockApps(s, apps)
             val now = rememberNow()
             val photo = rememberCurrentPhoto(s, weather, previewSky, now)
@@ -105,6 +112,18 @@ fun RidgeApp(vm: LauncherViewModel, homePresses: Int, previewSky: Condition?, de
                 allAppsOpen = showAllApps,
                 onOpenAllApps = { showAllApps = true },
                 onRemoveCard = vm::removeCard,
+                extras = HomeExtras(
+                    track = track,
+                    calendar = calendar,
+                    lights = lights.takeIf { s.lights },
+                    playPause = vm.nowPlaying::playPause,
+                    next = vm.nowPlaying::next,
+                    previous = vm.nowPlaying::previous,
+                    setLights = { mode -> vm.extras.setLights(activity, mode) },
+                    markSeen = vm.extras::markSeen,
+                    suggestions = suggestions,
+                    openSuggestion = vm::openSuggestion,
+                ),
             )
             if (showAllApps) {
                 AllAppsScreen(

@@ -2,6 +2,12 @@
 
 package app.ridge.launcher.ui
 
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +18,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import android.os.SystemClock
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -59,6 +74,14 @@ object Ink {
     /** The household's accent (Settings, Style). Reading it in composition or drawing follows changes live. */
     val accentState = mutableStateOf(Color(0xFFFF3B1F))
     val Accent: Color get() = accentState.value
+    /** The pulsing white of "Selection: White pulse"; null while selection follows the accent. */
+    val pulseState = mutableStateOf<Color?>(null)
+    /** The colour of the ring round whatever is selected. */
+    val Focus: Color get() = pulseState.value ?: Accent
+    private val pulsing: Boolean get() = pulseState.value != null
+    /** Behind a selected round button, and the icon on it. */
+    val FocusFill: Color get() = if (pulsing) Paper.copy(alpha = .22f) else Paper
+    val OnFocusFill: Color get() = if (pulsing) Paper else Bg
     val Glass: Color get() = if (light) Color(0x99FFFFFF) else Color(0xB8141415)        // rgba(20,20,21,.72)
     /** Behind Glyph, Dot and Colour icons. */
     val IconGlass: Color get() = if (light) Color(0xB3FFFFFF) else Color(0xE6151516)
@@ -129,11 +152,12 @@ fun Mono(
     tracking: Number = 2,
     bold: Boolean = false,
     ellipsis: Boolean = false,
+    maxLines: Int = 1,
 ) {
     BasicText(
         text = text.uppercase(),
         modifier = modifier,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = if (ellipsis) TextOverflow.Ellipsis else TextOverflow.Clip,
         style = TextStyle(
             fontFamily = SpaceMono,
@@ -205,7 +229,7 @@ fun Pill(
             .background(fill)
             .border(
                 width = if (focused) 4.px else 1.px,
-                color = when { focused -> Ink.Accent; warn || on -> Color.Transparent; else -> Ink.Line },
+                color = when { focused -> Ink.Focus; warn || on -> Color.Transparent; else -> Ink.Line },
                 shape = shape,
             )
             .clickable(interactionSource = source, indication = null, onClick = onClick)
@@ -213,6 +237,42 @@ fun Pill(
         contentAlignment = Alignment.Center,
     ) {
         Mono(text, 18, color = fg)
+    }
+}
+
+/** My TV Home's selection: off-white fading to grey and back every 2 s (near-black on light wallpapers). */
+@Composable
+fun SelectionPulse(on: Boolean) {
+    LaunchedEffect(on) {
+        if (!on) { Ink.pulseState.value = null; return@LaunchedEffect }
+        while (true) {
+            val phase = (1 - cos(2 * PI * (SystemClock.uptimeMillis() % 2000) / 2000.0)).toFloat() / 2
+            val bright = if (Ink.lightState.value) Color(0xFF111111) else Color(0xFFF4F1EA)
+            Ink.pulseState.value = lerp(bright, Color(0xFF8D8D8D), phase)
+            delay(50)
+        }
+    }
+}
+
+/**
+ * The ring round a selected circle. Pulsing, it starts [outside] px beyond the circle's edge (negative: inside);
+ * otherwise it is the accent ring on the edge. Unselected circles keep their thin [idle] line.
+ */
+@Composable
+fun Modifier.selectionRing(focused: Boolean, width: Number, idle: Color, idleWidth: Number = 1, outside: Number = 2, shape: Shape = CircleShape): Modifier {
+    val round = shape == CircleShape
+    if (!focused) return if (round) border(idleWidth.px, idle, shape) else edge(shape, idleWidth, idle)
+    if (Ink.pulseState.value == null) return if (round) border(width.px, Ink.Accent, shape) else edge(shape, width, Ink.Accent)
+    val stroke = 4.px
+    val gap = outside.px
+    return drawWithContent {
+        drawContent()
+        val out = gap.toPx() + stroke.toPx() / 2
+        if (shape == CircleShape) drawCircle(Ink.Focus, radius = size.minDimension / 2 + out, style = Stroke(stroke.toPx()))
+        else translate(-out, -out) {
+            val bigger = Size(size.width + 2 * out, size.height + 2 * out)
+            drawOutline(shape.createOutline(bigger, layoutDirection, this), Ink.Focus, style = Stroke(stroke.toPx()))
+        }
     }
 }
 

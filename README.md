@@ -1,5 +1,7 @@
 # Ridge
 
+> **This is a 1.2.0 build on top of [crispyastrologer/RidgeTVLauncher](https://github.com/crispyastrologer/RidgeTVLauncher).** To set it up, follow [docs/INSTALL-1.2.0.md](docs/INSTALL-1.2.0.md). The download links further down install the original release, not this one.
+
 A calm home screen for Google TV and Android TV. A big clock tucked behind a landscape that follows the weather outside, round app icons, and a Keep watching shelf one press down. Up to five profiles, each with their own history.
 
 ![Ridge on a TV: a sunset photo wallpaper with the dot-matrix clock](design/screens/readme-photo-sunset.jpg)

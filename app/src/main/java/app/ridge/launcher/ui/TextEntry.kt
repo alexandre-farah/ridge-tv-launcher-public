@@ -81,7 +81,7 @@ fun TextEntryDialog(request: TextRequest, onDismiss: () -> Unit) {
                     .onFocusChanged { fieldFocused = it.isFocused }
                     .clip(fieldShape)
                     .background(Ink.Bg)
-                    .border(if (fieldFocused) 4.px else 1.px, if (fieldFocused) Ink.Accent else Ink.Line, fieldShape)
+                    .border(if (fieldFocused) 4.px else 1.px, if (fieldFocused) Ink.Focus else Ink.Line, fieldShape)
                     .padding(horizontal = 32.px),
                 singleLine = true,
                 textStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 36.tx, color = Ink.Paper),

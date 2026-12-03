@@ -9,6 +9,7 @@ tv-backup/
 tools/.venv/
 tools/.cache/
 keystore.properties
+calendar-link.txt
 *.jks
 *.keystore
 dist/

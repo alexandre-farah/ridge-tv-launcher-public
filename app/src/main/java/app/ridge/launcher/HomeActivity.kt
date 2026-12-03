@@ -36,6 +36,12 @@ class HomeActivity : ComponentActivity() {
         // Apps may have been installed or removed, and access granted, while another app was in front.
         vm.refreshApps()
         vm.refreshMediaAccess()
+        vm.onShown()
+    }
+
+    override fun onPause() {
+        vm.onHidden()
+        super.onPause()
     }
 
     /**

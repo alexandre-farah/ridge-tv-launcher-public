@@ -13,6 +13,16 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// The Day button's private calendar link(s): copied into the app from the git-ignored calendar-link.txt (or the
+// file named by calendarLinkFile in local.properties). Never printed. An APK built with it must not be shared.
+val local = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val calendarLink = rootProject.file(local.getProperty("calendarLinkFile") ?: "calendar-link.txt")
+val privateAssets = layout.buildDirectory.dir("private-assets").get().asFile
+privateAssets.deleteRecursively()
+if (calendarLink.isFile) calendarLink.copyTo(privateAssets.resolve("calendar.txt"))
+
 android {
     namespace = "app.ridge.launcher"
     compileSdk = 35
@@ -21,8 +31,8 @@ android {
         applicationId = "app.ridge.launcher"
         minSdk = 30
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
     }
 
     signingConfigs {
@@ -35,6 +45,8 @@ android {
             }
         }
     }
+
+    sourceSets.getByName("main").assets.srcDir(privateAssets)
 
     buildTypes {
         release {

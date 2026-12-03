@@ -32,6 +32,8 @@ data class LauncherSettings(
     val weatherEffects: Boolean = true,
     /** Focus rings, the sun, the location dot, progress bars and badges. ARGB. */
     val accent: Long = 0xFFFF3B1F,
+    /** The selection ring: a white-grey pulse, as in My TV Home; off, it takes the accent colour. */
+    val selectionPulse: Boolean = true,
     /** "dot", "sans", "thin" or "mono". */
     val clockFont: String = "dot",
     /** "original", "glyph" or "dot". */
@@ -46,6 +48,8 @@ data class LauncherSettings(
     val musicHours: Int = 6,
     /** While true, nothing new is saved to Keep watching (guests, surprises). */
     val recordingPaused: Boolean = false,
+    /** The lights button. Needs three Google Home routines: "normal lights", "movie night", "lights off". */
+    val lights: Boolean = false,
     /** False until the first-run walkthrough is finished or skipped. */
     val firstRunDone: Boolean = false,
 ) {
@@ -82,6 +86,8 @@ private object Keys {
     val musicHours = androidx.datastore.preferences.core.intPreferencesKey("music_hours")
     val recordingPaused = booleanPreferencesKey("recording_paused")
     val firstRunDone = booleanPreferencesKey("first_run_done")
+    val lights = booleanPreferencesKey("lights")
+    val selectionPulse = booleanPreferencesKey("selection_pulse")
 }
 
 class SettingsRepository(private val context: Context) {
@@ -120,6 +126,8 @@ class SettingsRepository(private val context: Context) {
             musicCaption = p[Keys.musicCaption] ?: defaults.musicCaption,
             musicHours = p[Keys.musicHours] ?: defaults.musicHours,
             recordingPaused = p[Keys.recordingPaused] ?: defaults.recordingPaused,
+            lights = p[Keys.lights] ?: defaults.lights,
+            selectionPulse = p[Keys.selectionPulse] ?: defaults.selectionPulse,
             // Households set up before the walkthrough existed already have profiles saved: skip it for them.
             firstRunDone = p[Keys.firstRunDone] ?: (p[Keys.profiles] != null),
         )
@@ -136,6 +144,7 @@ class SettingsRepository(private val context: Context) {
         p[Keys.showWeather] = s.showWeather
         p[Keys.weatherEffects] = s.weatherEffects
         p[Keys.accent] = s.accent
+        p[Keys.selectionPulse] = s.selectionPulse
         p[Keys.clockFont] = s.clockFont
         p[Keys.iconStyle] = s.iconStyle
         p[Keys.clockBehind] = s.clockBehind
@@ -143,6 +152,7 @@ class SettingsRepository(private val context: Context) {
         p[Keys.musicCaption] = s.musicCaption
         p[Keys.musicHours] = s.musicHours
         p[Keys.recordingPaused] = s.recordingPaused
+        p[Keys.lights] = s.lights
         p[Keys.firstRunDone] = s.firstRunDone
     }
 

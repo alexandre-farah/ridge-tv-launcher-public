@@ -73,8 +73,8 @@ import app.ridge.launcher.data.Profile
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
-private val SECTIONS = listOf("Profiles", "Dock", "Weather", "Wallpaper", "Style", "Clock", "Keep watching", "TV settings")
-private const val TV_SETTINGS = 7
+private val SECTIONS = listOf("Profiles", "Dock", "Weather", "Wallpaper", "Style", "Clock", "Keep watching", "Lights", "TV settings")
+private const val TV_SETTINGS = 8
 
 /**
  * Settings: section list on the left, the focused section on the right. Every change saves at once.
@@ -166,6 +166,7 @@ fun SettingsScreen(
                     4 -> StyleSection(settings, dock, onUpdate, firstControl)
                     5 -> ClockSection(settings, onUpdate, firstControl)
                     6 -> KeepWatchingSection(mediaAccess, onCheckMediaAccess, firstControl, settings, dock, onUpdate, onClearHistory)
+                    7 -> LightsSection(settings, onUpdate, firstControl)
                     TV_SETTINGS -> TvSettingsSection(onOpenTvSettings, firstControl, homeButton, onOpenAccessibility, onCheckMediaAccess)
                 }
             }
@@ -200,7 +201,7 @@ private fun NavItem(name: String, current: Boolean, modifier: Modifier, onFocus:
             .background(
                 when { focused -> Ink.Paper; current -> Color(0x14FFFFFF); else -> Color.Transparent },
             )
-            .then(if (focused) Modifier.border(4.px, Ink.Accent, shape) else Modifier)
+            .then(if (focused) Modifier.border(4.px, Ink.Focus, shape) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 28.px),
         contentAlignment = Alignment.CenterStart,
@@ -405,14 +406,10 @@ private fun DockEditCircle(app: LaunchableApp, lifted: Boolean, modifier: Modifi
                 scaleX = s; scaleY = s
                 translationY = if (lifted) -liftPx else 0f
             }
-            .border(
-                width = if (focused || lifted) 4.px else 1.px,
-                color = when { lifted -> Ink.Accent; focused -> Ink.Accent; else -> Ink.Line },
-                shape = CircleShape,
-            )
+            .edge(IconShape, if (focused || lifted) 4 else 1, when { lifted -> Ink.Accent; focused -> Ink.Focus; else -> Ink.Line })
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(if (focused || lifted) 4.px else 1.px)
-            .clip(CircleShape)
+            .clip(IconShape)
             .background(if (lifted) Ink.Accent else iconBackground(false)),
     ) {
         AppIcon(app, Modifier.fillMaxSize().graphicsLayer { alpha = if (lifted) .85f else 1f })
@@ -429,7 +426,7 @@ private fun AppTile(app: LaunchableApp, status: String, inDock: Boolean, modifie
             .height(156.px)
             .clip(shape)
             .background(Ink.Glass)
-            .border(if (focused) 4.px else 1.px, if (focused) Ink.Accent else Ink.LineSoft, shape)
+            .border(if (focused) 4.px else 1.px, if (focused) Ink.Focus else Ink.LineSoft, shape)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 12.px),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -438,8 +435,8 @@ private fun AppTile(app: LaunchableApp, status: String, inDock: Boolean, modifie
         Box(
             Modifier
                 .size(60.px)
-                .then(if (inDock) Modifier.border(3.px, Ink.Paper, CircleShape).padding(3.px) else Modifier)
-                .clip(CircleShape)
+                .then(if (inDock) Modifier.edge(SmallIconShape, 3, Ink.Paper).padding(3.px) else Modifier)
+                .clip(SmallIconShape)
                 .background(iconBackground(false)),
         ) {
             AppIcon(app, Modifier.fillMaxSize())
@@ -516,7 +513,7 @@ private fun SolidThumb(color: Color, label: String, on: Boolean, onClick: () -> 
                 .background(color)
                 .border(
                     width = if (focused) 4.px else 2.px,
-                    color = when { focused -> Ink.Accent; on -> Ink.Paper; else -> Ink.LineSoft },
+                    color = when { focused -> Ink.Focus; on -> Ink.Paper; else -> Ink.LineSoft },
                     shape = shape,
                 ),
             contentAlignment = Alignment.Center,
@@ -545,7 +542,7 @@ private fun SceneThumb(scene: Scene, on: Boolean, modifier: Modifier, onClick: (
                 .clip(shape)
                 .border(
                     width = if (focused) 4.px else 2.px,
-                    color = when { focused -> Ink.Accent; on -> Ink.Paper; else -> Color.Transparent },
+                    color = when { focused -> Ink.Focus; on -> Ink.Paper; else -> Color.Transparent },
                     shape = shape,
                 ),
         ) {
@@ -578,7 +575,7 @@ private fun PhotosThumb(asset: String, on: Boolean, onClick: () -> Unit) {
                 .background(Color(0xFF1A1A1B))
                 .border(
                     width = if (focused) 4.px else 2.px,
-                    color = when { focused -> Ink.Accent; on -> Ink.Paper; else -> Color.Transparent },
+                    color = when { focused -> Ink.Focus; on -> Ink.Paper; else -> Color.Transparent },
                     shape = shape,
                 ),
         ) {
@@ -681,7 +678,7 @@ private fun ResultRow(text: String, modifier: Modifier, onClick: () -> Unit) {
             .height(68.px)
             .clip(shape)
             .background(if (focused) Ink.Paper else Color.Transparent)
-            .border(if (focused) 4.px else 1.px, if (focused) Ink.Accent else Ink.Line, shape)
+            .border(if (focused) 4.px else 1.px, if (focused) Ink.Focus else Ink.Line, shape)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 32.px),
         contentAlignment = Alignment.CenterStart,
@@ -793,7 +790,7 @@ private fun KeepWatchingSection(
     dock.filter { !it.isMusic }.forEach { app ->
         val shown = app.packageName !in settings.hiddenApps
         SettingRow(Modifier.padding(bottom = 12.px).focusRestorer().focusGroup()) {
-            Box(Modifier.size(52.px).clip(CircleShape).background(iconBackground(false))) { AppIcon(app, Modifier.fillMaxSize()) }
+            Box(Modifier.size(52.px).clip(SmallIconShape).background(iconBackground(false))) { AppIcon(app, Modifier.fillMaxSize()) }
             Sans(app.label, 26, Modifier.weight(1f), weight = FontWeight.Medium)
             Mono(APP_DETAIL[app.packageName] ?: "Depends on the app", 18, color = Ink.Grey)
             Spacer(Modifier.width(16.px))
@@ -820,6 +817,17 @@ private fun KeepWatchingSection(
 }
 
 // ---------------------------------------------------------------- TV settings
+
+@Composable
+private fun LightsSection(settings: LauncherSettings, onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit, first: FocusRequester) {
+    Heading("Lights", "A button beside the gear. OK switches the lights, holding OK sets movie night.")
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Lights button", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Pill("On", on = settings.lights, modifier = Modifier.focusRequester(first), onClick = { onUpdate { it.copy(lights = true) } })
+        Pill("Off", on = !settings.lights, onClick = { onUpdate { it.copy(lights = false) } })
+    }
+    Para("Needs three routines in the Google Home app, started by saying: normal lights, movie night, lights off. The Home button helper keeps Google TV's assistant out of sight.", size = 15)
+}
 
 @Composable
 private fun TvSettingsSection(onOpen: () -> Unit, first: FocusRequester, homeButton: Boolean, onOpenAccessibility: () -> Unit, onCheck: () -> Unit) {
@@ -990,6 +998,12 @@ private fun StyleSection(
             )
         }
     }
+    Spacer(Modifier.height(18.px))
+    SettingRow(Modifier.focusRestorer().focusGroup()) {
+        Sans("Selection", 28, Modifier.weight(1f), weight = FontWeight.Medium)
+        Pill("White pulse", on = settings.selectionPulse, onClick = { onUpdate { it.copy(selectionPulse = true) } })
+        Pill("Accent colour", on = !settings.selectionPulse, onClick = { onUpdate { it.copy(selectionPulse = false) } })
+    }
     Spacer(Modifier.height(32.px))
 
     Mono("Clock", 16, color = Ink.Muted)
@@ -1031,7 +1045,7 @@ private fun StyleSection(
                 CompositionLocalProvider(LocalIconStyle provides id) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
                         dock.take(3).forEach { app ->
-                            Box(Modifier.size(52.px).clip(CircleShape).background(iconBackground(false))) {
+                            Box(Modifier.size(52.px).clip(SmallIconShape).background(iconBackground(false))) {
                                 AppIcon(app, Modifier.fillMaxSize())
                             }
                         }
@@ -1077,7 +1091,7 @@ private fun StyleTile(label: String, on: Boolean, onClick: () -> Unit, content: 
                 .background(Color(0xFF1A1A1B))
                 .border(
                     width = if (focused) 4.px else 2.px,
-                    color = when { focused -> Ink.Accent; on -> Ink.Paper; else -> Color.Transparent },
+                    color = when { focused -> Ink.Focus; on -> Ink.Paper; else -> Color.Transparent },
                     shape = shape,
                 ),
             contentAlignment = Alignment.Center,

@@ -63,7 +63,7 @@ fun MusicCaption(item: HistoryItem, style: String, modifier: Modifier, onClick: 
         modifier
             .clip(shape)
             .background(Ink.PillGroup)
-            .border(if (focused) 4.px else 1.px, if (focused) Ink.Accent else Ink.LineSoft, shape)
+            .border(if (focused) 4.px else 1.px, if (focused) Ink.Focus else Ink.LineSoft, shape)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(start = if (showArt) 10.px else 28.px, end = 28.px, top = 10.px, bottom = 10.px),
         verticalAlignment = Alignment.CenterVertically,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -91,14 +92,14 @@ private fun AppCell(app: LaunchableApp, modifier: Modifier, onClick: () -> Unit)
                 .padding(top = 12.px)
                 .size(112.px)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
-                .border(if (focused) 6.px else 1.px, if (focused) Ink.Accent.copy(alpha = .9f) else Ink.Line, CircleShape)
+                .selectionRing(focused, 6, Ink.Line, outside = -2, shape = IconShape)
                 .padding(if (focused) 6.px else 1.px)
-                .clip(CircleShape)
+                .clip(IconShape)
                 .background(iconBackground(focused)),
         ) {
             AppIcon(app, Modifier.fillMaxSize(), onLight = focused)
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 4.px), contentAlignment = Alignment.Center) {
+        Box(Modifier.offset(y = 6.px).fillMaxWidth().padding(horizontal = 4.px), contentAlignment = Alignment.Center) {
             Sans(app.label, 20, color = if (focused) Ink.Paper else Ink.Grey, weight = FontWeight.Medium)
         }
     }

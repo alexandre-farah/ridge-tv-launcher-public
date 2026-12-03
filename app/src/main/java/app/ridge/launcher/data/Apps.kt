@@ -23,6 +23,8 @@ data class LaunchableApp(
     val brand: Int,
     /** A ready-made round colour icon (minimal-tv-icons) for the On colour style, when the pack has the app. */
     val tile: ImageBitmap? = null,
+    /** For an icon that is a filled circle: its rim colour (ARGB), painted behind it so it fills a square tile. */
+    val rim: Int? = null,
 ) {
     companion object {
         const val DOTS = 19
@@ -74,6 +76,7 @@ object Apps {
                         dots = dots,
                         brand = Glyphs.brand(bitmap),
                         tile = TvIcons.load(context, pkg)?.asImageBitmap(),
+                        rim = Glyphs.rim(bitmap),
                     )
                 }.getOrNull()?.also { cache[pkg] = stamp to it }
             }
@@ -98,6 +101,19 @@ object Apps {
  * colours go, the shape stays recognisable (the play triangle, "prime video", the 4).
  */
 object Glyphs {
+    /** The rim colour when the icon is a disc of one colour reaching its edges (Spotify); null otherwise. */
+    fun rim(src: Bitmap): Int? {
+        if ((src.getPixel(2, 2) ushr 24) > 20) return null
+        val samples = (0 until 32).map { i ->
+            val angle = i * Math.PI / 16
+            src.getPixel((src.width / 2 + kotlin.math.cos(angle) * src.width * .465).toInt(), (src.height / 2 + kotlin.math.sin(angle) * src.height * .465).toInt())
+        }
+        if (samples.any { (it ushr 24) < 240 }) return null
+        val first = samples[0]
+        fun far(c: Int) = listOf(16, 8, 0).any { kotlin.math.abs(((c shr it) and 0xff) - ((first shr it) and 0xff)) > 28 }
+        return if (samples.any(::far)) null else first
+    }
+
     fun extract(src: Bitmap): Pair<Bitmap, FloatArray> {
         val w = src.width
         val h = src.height

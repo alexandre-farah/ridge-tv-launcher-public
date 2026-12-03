@@ -9,7 +9,7 @@ A minimal home screen for Google TV / Android TV that any household can set up. 
 - Top left: date (THU 26 NOV), location with a red dot (LISBON, PORTUGAL), weather line (8° LIGHT RAIN · H 10° L 5°). The location and weather lines are hidden when weather is off.
 - Top right: the profile switch (one pill per profile, the active one filled off-white), then a round settings button with a gear icon. With only one profile, the switch is hidden and only the gear shows.
 - Bottom: the dock, 1 to 7 round app icons chosen in settings. There is no "All" button: Right from the last dock app opens All apps.
-- Under the dock: a small hint button, "↓ KEEP WATCHING · ALL APPS" (or "· DISNEY+" when an app is selected).
+- Under the dock: a small hint for the selected app, such as "↓ FOR YOU · NETFLIX" (nothing when no dock app is selected).
 
 ### Focus on Home
 - Two rows: the top row (profile pills, then the gear) and the dock.
@@ -21,18 +21,25 @@ A minimal home screen for Google TV / Android TV that any household can set up. 
 - Moving focus along the dock selects that app: its circle turns off-white, scales to 1.14 and gets a red ring; its name appears under it. The others show no labels.
 - OK on a focused app opens the app.
 - Right from the last app opens **All apps**: every installed app, 7 to a row, sorted by name, in the chosen icon style. OK opens an app; Back returns to the dock with the last app focused. On the last app the hint adds "· RIGHT FOR ALL APPS".
-- Left from the first app clears the selection. When no app is selected (for example, while focus is in the top row), Keep watching shows every app.
+- The rows under the dock always belong to one app: the dock app Down was pressed on. There is no all-apps row.
 
-### Keep watching (press Down from the dock)
+### Suggestions, then Keep watching
+- Down from a dock app shows what that app suggests ("For you"); Down again shows Keep watching for that app only; Up and Back step back the same way, ending on the same app.
+- Music apps: first the songs played ("Recently played", from Ridge's history; no app shares suggested songs), then the app's playlists.
+- What an app shares as part watched joins its Keep watching row. An app with no suggestions (Netflix, Kanopy) says so on the first row, so every app has the same two rows.
+- Suggestions come from Android TV's preview and watch-next rows and need `adb shell pm grant app.ridge.launcher android.permission.READ_TV_LISTINGS`. Pictures are fetched over https from the app's own server. A row opens only the app that posted it. YouTube's "Trending" list is left out.
+- App icons are rounded tiles with finely stepped corners, like the cards.
+- The Day card is narrow (408 px, 40 px from the right edge), starting where the clock ends, and grows downward.
+
+### Keep watching (the second Down)
 - The whole screen slides up 480 px (420 ms ease-out). The clock leaves the top, the dock stays visible, the Keep watching shelf appears below it.
-- Shelf header: KEEP WATCHING, a chip saying ALL APPS or IN <APP>, and on the right WATCHING AS <NAME>.
+- Shelf header: the row's name, a chip saying IN <APP>, and on the right what Down shows next, or WATCHING AS <NAME>.
 - Four 16:9 cards, newest first: artwork, app name top right, thin red progress bar, title, one meta line (e.g. S4 E7 · 24 MIN LEFT · ENDS 09:27). A red NEW EPISODE badge when there is one waiting.
-- Filter: with an app selected in the dock, only that app's items. With none selected, items from every app (in the dock or not) except music apps. An app counts as music when its `ApplicationInfo.category` is `CATEGORY_AUDIO`.
-- With a music app selected, the shelf is titled KEEP LISTENING.
+- Filter: only the selected app's items.
+- Music apps have no Keep watching row: their rows are Recently played and Playlists.
 - OK on a card resumes it. Back or Up from the shelf returns to Home.
 - Empty states, in the shelf's place, as one dashed box:
   - Media access not granted: "KEEP WATCHING NEEDS MEDIA ACCESS. TURN IT ON IN SETTINGS › KEEP WATCHING."
-  - No history for this profile: "NOTHING HERE YET. WHAT <NAME> PLAYS WILL SHOW UP HERE."
   - No history for the selected app: "NOTHING FROM <APP> YET FOR <NAME>."
 
 ### Profiles
@@ -134,8 +141,19 @@ Read with `adb logcat -s RidgeMedia` on a debug build while each app plays.
 - "Ends at" = now + (duration - position).
 - Weather: Open-Meteo forecast (current temperature, weather code and is_day, daily high and low) for the chosen location, refreshed every 30 minutes; keep the last reading if a refresh fails. Location search: Open-Meteo geocoding. Neither needs a key.
 
+## From My TV Home
+- **Music card.** While Spotify or YouTube Music has a song playing or paused, a card under the clock shows cover, song, artist and progress, with previous, play-pause and next. It replaces "Continue listening". Up from the dock lands on play-pause. Uses Keep watching's media access.
+- **Day button** (beside the gear, only with a calendar link in the build): OK shows today's plan; moving away or Back closes it. A red ! marks events not yet seen, or one starting within the hour. The link comes from the git-ignored `calendar-link.txt` (or `calendarLinkFile` in `local.properties`), one per line. An APK built with it is private: never share or release it.
+- **Lights button** (off until switched on in Settings > Lights): OK switches off, or back to normal; hold OK for movie night. It types a Google Home routine's phrase ("normal lights", "movie night", "lights off") to Google TV's assistant, with a still picture over the screen while the Home button helper is on.
+
+- **Selection.** A white ring pulsing to grey (Settings > Style > Selection), or the accent colour.
+
+- **Top left.** City and date; a low-to-high line with a mark per degree, a dot where the temperature is now and the sky in words; air (one word), today's peak UV and humidity as small signs (Open-Meteo).
+- **Light digital touch.** Buttons, the music and day cards and the bottom hint have rounded corners drawn in fine 2 to 3 px steps (a faint pixel grain, not blocks); icons are thin lines on a fine grid; progress is a row of fine ticks; card text is Space Mono.
+- **Cover over the assistant.** A live copy of Ridge's window, so the sky keeps moving while the lights switch.
+
 ## Home button
-Google TV sends the remote's Home button to its own home screen whatever app holds the Home role. Ridge has a tiny accessibility service, `HomeWatch`, that notices Google's home window opening (package and class name only, no screen content) and brings Ridge to the front, with the dock focused. It is switched on once over ADB, together with the Home role:
+Google TV sends the remote's Home button to its own home screen whatever app holds the Home role. Ridge has a tiny accessibility service, `HomeWatch`, that catches the Home button before Google TV sees it (as My TV Home does; every other button passes through) and brings Ridge to the front, with the dock focused. It also jumps over Google's home window if that opens some other way (package and class name only, no screen content). It is switched on once over ADB, together with the Home role:
 
 ```
 adb shell settings put secure enabled_accessibility_services app.ridge.launcher/app.ridge.launcher.home.HomeWatch
